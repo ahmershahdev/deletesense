@@ -1,0 +1,13 @@
+config:
+  MD013:
+    line_length: 120
+    tables: false
+    code_blocks: false
+  MD041: false
+globs:
+  - "**/*.md"
+ignores:
+  - "**/node_modules/**"
+  - "**/target/**"
+  - "CODE_OF_CONDUCT.md"
+  - "CLAUDE.md"
