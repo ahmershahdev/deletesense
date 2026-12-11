@@ -1,0 +1,15 @@
+target/
+*.wasm
+
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+kubeconfig*
+
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
