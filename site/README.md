@@ -5,8 +5,8 @@ Kubernetes. There are no logins, write endpoints, cookies, or database queries.
 
 ## Develop
 
-From this directory, run `npm ci`, then `npx playwright install chromium`. Run `npm test` for the security and browser
-tests, or `npm run dev` to preview the Worker locally.
+From this directory, run `npm ci --ignore-scripts` and `node node_modules/playwright/cli.js install chromium`.
+Run `npm test` for the security and browser tests or `npm run dev` to preview the Worker locally.
 
 ## Deploy
 

@@ -56,7 +56,7 @@ jobs:
         with:
           node-version: "22"
           package-manager-cache: false
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/playwright/cli.js install --with-deps chromium
       - run: npm test
       - run: npm run test:preview
