@@ -17,7 +17,7 @@ Secret it mounts, so the most dangerous links are missing from the picture.
 
 ## Status
 
-The kubectl plugin previews direct references to Secrets, ConfigMaps, Services, ServiceAccounts, Roles, and ClusterRoles.
+The kubectl plugin previews direct workload, networking, RBAC, storage, and priority references.
 The engine also models workload ServiceAccounts, image pull Secrets, RBAC bindings, and named storage
 and priority references.
 Admission enforcement and packaged releases are planned.
@@ -51,6 +51,10 @@ and `list` access for the following scans. Restricted reads appear as unknowns.
 | ServiceAccount | Workloads in the target namespace and RBAC bindings cluster-wide |
 | Role | RoleBindings in the target namespace |
 | ClusterRole | RBAC bindings cluster-wide |
+| PersistentVolumeClaim | Workloads in the target namespace and PersistentVolumes cluster-wide |
+| PersistentVolume | PersistentVolumeClaims cluster-wide |
+| StorageClass | Workloads, PersistentVolumes, and PersistentVolumeClaims cluster-wide |
+| PriorityClass | Workloads cluster-wide |
 
 | Code | Meaning |
 | --- | --- |

@@ -44,9 +44,13 @@ fn parse_target(value: &str) -> Result<Target, &'static str> {
         "serviceaccount" => Kind::ServiceAccount,
         "role" => Kind::Role,
         "clusterrole" => Kind::ClusterRole,
+        "persistentvolume" | "pv" => Kind::PersistentVolume,
+        "persistentvolumeclaim" | "pvc" => Kind::PersistentVolumeClaim,
+        "storageclass" => Kind::StorageClass,
+        "priorityclass" => Kind::PriorityClass,
         _ => {
             return Err(
-                "supported kinds are secret, configmap, service, serviceaccount, role, and clusterrole",
+                "supported kinds include secret, configmap, service, serviceaccount, role, clusterrole, pv, pvc, storageclass, and priorityclass",
             );
         }
     };
@@ -106,9 +110,12 @@ async fn run(args: Args) -> Result<u8, Box<dyn std::error::Error>> {
         }
         None => Config::infer().await?,
     };
-    let namespace = if args.resource.kind == Kind::ClusterRole {
+    let namespace = if matches!(
+        args.resource.kind,
+        Kind::ClusterRole | Kind::PersistentVolume | Kind::StorageClass | Kind::PriorityClass
+    ) {
         if args.namespace.is_some() {
-            return Err("clusterrole targets are cluster-scoped".into());
+            return Err(format!("{} targets are cluster-scoped", args.resource.kind).into());
         }
         String::new()
     } else {

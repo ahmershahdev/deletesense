@@ -1,9 +1,15 @@
 use std::fmt::Debug;
 
-use deletesense_engine::{DependencyGraph, Kind, Link, ResourceId, access, network, workload};
+use deletesense_engine::{
+    DependencyGraph, Kind, Link, ResourceId, access, network, storage, workload,
+};
 use k8s_openapi::api::{
-    core::v1::{ConfigMap, Secret, Service, ServiceAccount},
+    core::v1::{
+        ConfigMap, PersistentVolume, PersistentVolumeClaim, Secret, Service, ServiceAccount,
+    },
     rbac::v1::{ClusterRole, Role},
+    scheduling::v1::PriorityClass,
+    storage::v1::StorageClass,
 };
 use kube::{Api, Client, Resource, api::ListParams, core::NamespaceResourceScope};
 use serde::de::DeserializeOwned;
@@ -39,7 +45,7 @@ async fn scan(client: &Client, target: &ResourceId) -> Vec<Scan> {
     match target.kind {
         Kind::Secret => {
             let (workloads, accounts) = tokio::join!(
-                workloads(client, namespace),
+                workloads(client, Some(namespace)),
                 read_local(
                     client,
                     namespace,
@@ -49,7 +55,7 @@ async fn scan(client: &Client, target: &ResourceId) -> Vec<Scan> {
             );
             workloads.into_iter().chain([accounts]).collect()
         }
-        Kind::ConfigMap => workloads(client, namespace).await.into(),
+        Kind::ConfigMap => workloads(client, Some(namespace)).await.into(),
         Kind::Service => vec![read_local(client, namespace, Kind::Ingress, network::ingress).await],
         Kind::Role => {
             vec![read_local(client, namespace, Kind::RoleBinding, access::role_binding).await]
@@ -57,21 +63,73 @@ async fn scan(client: &Client, target: &ResourceId) -> Vec<Scan> {
         Kind::ClusterRole => bindings(client).await.into(),
         Kind::ServiceAccount => {
             let (workloads, bindings) =
-                tokio::join!(workloads(client, namespace), bindings(client));
+                tokio::join!(workloads(client, Some(namespace)), bindings(client));
             workloads.into_iter().chain(bindings).collect()
         }
+        Kind::PersistentVolumeClaim => {
+            let (workloads, volumes) = tokio::join!(
+                workloads(client, Some(namespace)),
+                read(
+                    Api::all(client.clone()),
+                    Kind::PersistentVolume,
+                    storage::persistent_volume
+                ),
+            );
+            workloads.into_iter().chain([volumes]).collect()
+        }
+        Kind::PersistentVolume => vec![
+            read(
+                Api::all(client.clone()),
+                Kind::PersistentVolumeClaim,
+                storage::persistent_volume_claim,
+            )
+            .await,
+        ],
+        Kind::StorageClass => {
+            let (workloads, volumes, claims) = tokio::join!(
+                workloads(client, None),
+                read(
+                    Api::all(client.clone()),
+                    Kind::PersistentVolume,
+                    storage::persistent_volume
+                ),
+                read(
+                    Api::all(client.clone()),
+                    Kind::PersistentVolumeClaim,
+                    storage::persistent_volume_claim
+                ),
+            );
+            workloads.into_iter().chain([volumes, claims]).collect()
+        }
+        Kind::PriorityClass => workloads(client, None).await.into(),
         _ => unreachable!("the CLI only accepts supported target kinds"),
     }
 }
 
-async fn workloads(client: &Client, namespace: &str) -> [Scan; 6] {
+async fn workloads(client: &Client, namespace: Option<&str>) -> [Scan; 6] {
     let (pods, deployments, stateful_sets, daemon_sets, jobs, cron_jobs) = tokio::join!(
-        read_local(client, namespace, Kind::Pod, workload::pod),
-        read_local(client, namespace, Kind::Deployment, workload::deployment),
-        read_local(client, namespace, Kind::StatefulSet, workload::stateful_set),
-        read_local(client, namespace, Kind::DaemonSet, workload::daemon_set),
-        read_local(client, namespace, Kind::Job, workload::job),
-        read_local(client, namespace, Kind::CronJob, workload::cron_job),
+        read(scoped_api(client, namespace), Kind::Pod, workload::pod),
+        read(
+            scoped_api(client, namespace),
+            Kind::Deployment,
+            workload::deployment
+        ),
+        read(
+            scoped_api(client, namespace),
+            Kind::StatefulSet,
+            workload::stateful_set
+        ),
+        read(
+            scoped_api(client, namespace),
+            Kind::DaemonSet,
+            workload::daemon_set
+        ),
+        read(scoped_api(client, namespace), Kind::Job, workload::job),
+        read(
+            scoped_api(client, namespace),
+            Kind::CronJob,
+            workload::cron_job
+        ),
     );
     [
         pods,
@@ -114,6 +172,16 @@ async fn exists(client: &Client, target: &ResourceId) -> Result<bool, kube::Erro
         }
         Kind::Role => exists_metadata(Api::<Role>::namespaced(client, namespace), name).await,
         Kind::ClusterRole => exists_metadata(Api::<ClusterRole>::all(client), name).await,
+        Kind::PersistentVolumeClaim => {
+            exists_metadata(
+                Api::<PersistentVolumeClaim>::namespaced(client, namespace),
+                name,
+            )
+            .await
+        }
+        Kind::PersistentVolume => exists_metadata(Api::<PersistentVolume>::all(client), name).await,
+        Kind::StorageClass => exists_metadata(Api::<StorageClass>::all(client), name).await,
+        Kind::PriorityClass => exists_metadata(Api::<PriorityClass>::all(client), name).await,
         _ => unreachable!("the CLI only accepts supported target kinds"),
     }
 }
@@ -137,7 +205,17 @@ where
         + DeserializeOwned
         + Resource<DynamicType = (), Scope = NamespaceResourceScope>,
 {
-    read(Api::namespaced(client.clone(), namespace), kind, extract).await
+    read(scoped_api(client, Some(namespace)), kind, extract).await
+}
+
+fn scoped_api<K>(client: &Client, namespace: Option<&str>) -> Api<K>
+where
+    K: Resource<DynamicType = (), Scope = NamespaceResourceScope>,
+{
+    match namespace {
+        Some(namespace) => Api::namespaced(client.clone(), namespace),
+        None => Api::all(client.clone()),
+    }
 }
 
 async fn read<K>(api: Api<K>, kind: Kind, extract: fn(&K) -> Vec<Link>) -> Scan
@@ -171,6 +249,34 @@ mod tests {
     use kube::client::Body;
 
     use super::*;
+
+    #[tokio::test]
+    async fn priority_class_preview_finds_workloads_outside_the_current_namespace() {
+        let service = tower::service_fn(|request: Request<Body>| async move {
+            let path = request.uri().path();
+            assert!(!path.contains("/namespaces/"));
+            let response = match path {
+                "/apis/scheduling.k8s.io/v1/priorityclasses/high" => serde_json::json!({
+                    "kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1",
+                    "metadata": { "name": "high" }
+                }),
+                "/api/v1/pods" => serde_json::json!({ "metadata": {}, "items": [{
+                    "metadata": { "name": "reader", "namespace": "other" },
+                    "spec": { "priorityClassName": "high", "containers": [{ "name": "reader" }] }
+                }] }),
+                _ => serde_json::json!({ "metadata": {}, "items": [] }),
+            };
+            Ok::<_, Infallible>(Response::new(Body::from(response.to_string().into_bytes())))
+        });
+        let client = Client::new(service, "shop");
+        let target = ResourceId::new(Kind::PriorityClass, "", "high");
+        let (graph, unknown) = collect(&client, &target).await.unwrap();
+        assert!(unknown.is_empty());
+        let links = graph.impact(&target);
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].from, ResourceId::new(Kind::Pod, "other", "reader"));
+        assert_eq!(links[0].field, "spec.priorityClassName");
+    }
 
     #[tokio::test]
     async fn cluster_role_previews_keep_known_bindings_when_a_list_is_forbidden() {
