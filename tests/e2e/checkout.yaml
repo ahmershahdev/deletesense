@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout
+spec:
+  selector:
+    matchLabels:
+      app: checkout
+  template:
+    metadata:
+      labels:
+        app: checkout
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: checkout
+          image: registry.k8s.io/pause:3.10
+          imagePullPolicy: Never
+          resources:
+            requests: { cpu: 10m, memory: 8Mi, ephemeral-storage: 1Mi }
+            limits: { memory: 16Mi }
+          env:
+            - name: CHECKOUT_MODE
+              valueFrom:
+                secretKeyRef:
+                  name: checkout-settings
+                  key: mode

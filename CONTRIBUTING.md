@@ -9,6 +9,9 @@ change that is not on the roadmap, open an issue first.
 4. Run `bash scripts/check-pr.sh origin/main` to check the size and commit rules.
 5. Open a pull request and fill in the template. It is squash merged when the checks pass and all threads are resolved.
 
+On Linux with Docker, kind, kubectl, and jq available, run `cargo build --locked -p kubectl-deletesense` and
+`bash tests/e2e/secret-restart.sh` to check deletion impact against an isolated Kubernetes cluster.
+
 ## Limits
 
 | Rule | Limit |
