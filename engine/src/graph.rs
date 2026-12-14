@@ -70,6 +70,10 @@ impl ResourceId {
             name: name.into(),
         }
     }
+
+    pub fn belongs_to_namespace(&self, namespace: &str) -> bool {
+        self.namespace == namespace || (self.kind == Kind::Namespace && self.name == namespace)
+    }
 }
 
 impl fmt::Display for ResourceId {
@@ -155,6 +159,19 @@ impl DependencyGraph {
                 }
             }
         }
+        impact.sort_unstable();
+        impact
+    }
+
+    pub fn namespace_impact(&self, namespace: &str) -> Vec<&Link> {
+        let mut impact: Vec<_> = self
+            .links
+            .edge_weights()
+            .filter(|link| {
+                link.to.belongs_to_namespace(namespace)
+                    && !link.from.belongs_to_namespace(namespace)
+            })
+            .collect();
         impact.sort_unstable();
         impact
     }

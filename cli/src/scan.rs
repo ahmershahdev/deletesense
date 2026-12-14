@@ -34,7 +34,9 @@ pub async fn collect(
 ) -> Result<(DependencyGraph, Vec<String>), Box<dyn std::error::Error>> {
     let mut graph = DependencyGraph::default();
     let mut unknown = Vec::new();
-    let gateway = if matches!(target.kind, Kind::Gateway | Kind::Service) {
+    let has_gateway_references =
+        matches!(target.kind, Kind::Gateway | Kind::Service | Kind::Namespace);
+    let gateway = if has_gateway_references {
         GatewayApis::discover(client, &mut unknown).await
     } else {
         GatewayApis::default()
@@ -65,15 +67,15 @@ pub async fn collect(
         Err(error) => return Err(error.into()),
     };
 
-    let mut scans = if target.kind == Kind::Pod {
-        match target_metadata {
+    let mut scans = match target.kind {
+        Kind::Namespace => namespace_references(client, target_metadata).await,
+        Kind::Pod => match target_metadata {
             Some(metadata) => pod_references(client, metadata, &target.namespace).await,
             None => Vec::new(),
-        }
-    } else {
-        scan(client, target).await
+        },
+        _ => scan(client, target).await,
     };
-    if matches!(target.kind, Kind::Gateway | Kind::Service) {
+    if has_gateway_references {
         scans.extend(gateway.references(client, target).await);
     }
     if custom.is_some() && !rules.covers(&target.kind) {
@@ -81,12 +83,41 @@ pub async fn collect(
     }
     scans.extend(rules.references(client, target).await);
     for (links, issue) in scans {
-        for link in links.into_iter().filter(|link| &link.to == target) {
+        for link in links
+            .into_iter()
+            .filter(|link| target.kind == Kind::Namespace || &link.to == target)
+        {
             graph.add_link(link);
         }
         unknown.extend(issue);
     }
     Ok((graph, unknown))
+}
+
+async fn namespace_references(client: &Client, metadata: Option<ObjectMeta>) -> Vec<Scan> {
+    let policies = async {
+        let Some(metadata) = metadata else {
+            return (Vec::new(), None);
+        };
+        let namespace = Namespace {
+            metadata,
+            ..Namespace::default()
+        };
+        read(Api::all(client.clone()), Kind::NetworkPolicy, |policy| {
+            network_policy::network_policy(policy, &[], slice::from_ref(&namespace))
+        })
+        .await
+    };
+    let (bindings, volumes, policies) = tokio::join!(
+        bindings(client),
+        read(
+            Api::all(client.clone()),
+            Kind::PersistentVolume,
+            storage::persistent_volume
+        ),
+        policies,
+    );
+    bindings.into_iter().chain([volumes, policies]).collect()
 }
 
 async fn pod_references(
@@ -264,6 +295,7 @@ async fn builtin_metadata(
         Kind::ConfigMap => metadata(Api::<ConfigMap>::namespaced(client, namespace), name).await,
         Kind::Service => metadata(Api::<Service>::namespaced(client, namespace), name).await,
         Kind::Pod => metadata(Api::<Pod>::namespaced(client, namespace), name).await,
+        Kind::Namespace => metadata(Api::<Namespace>::all(client), name).await,
         Kind::ServiceAccount => {
             metadata(Api::<ServiceAccount>::namespaced(client, namespace), name).await
         }
@@ -353,6 +385,88 @@ mod tests {
     use kube::client::Body;
 
     use super::*;
+
+    #[tokio::test]
+    async fn namespace_preview_keeps_only_dependencies_from_outside_the_namespace() {
+        let service = tower::service_fn(|request: Request<Body>| async move {
+            let (status, body) = match request.uri().path() {
+                "/api/v1/namespaces/shop" => (
+                    200,
+                    serde_json::json!({
+                        "metadata": { "name": "shop", "labels": { "team": "storefront" } }
+                    }),
+                ),
+                "/apis/rbac.authorization.k8s.io/v1/rolebindings" => (
+                    200,
+                    serde_json::json!({
+                        "metadata": {}, "items": [
+                            { "metadata": { "namespace": "tools", "name": "remote" },
+                                "roleRef": { "apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "viewer" },
+                                "subjects": [{ "kind": "ServiceAccount", "name": "reader", "namespace": "shop" }] },
+                            { "metadata": { "namespace": "shop", "name": "local" },
+                                "roleRef": { "apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "viewer" },
+                                "subjects": [{ "kind": "ServiceAccount", "name": "reader" }] }
+                        ]
+                    }),
+                ),
+                "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings" => {
+                    (200, serde_json::json!({ "metadata": {}, "items": [] }))
+                }
+                "/api/v1/persistentvolumes" => (
+                    200,
+                    serde_json::json!({
+                        "metadata": {}, "items": [{ "metadata": { "name": "disk" },
+                            "spec": { "claimRef": { "namespace": "shop", "name": "data" } } }]
+                    }),
+                ),
+                "/apis/networking.k8s.io/v1/networkpolicies" => (
+                    200,
+                    serde_json::json!({
+                        "metadata": {}, "items": [{ "metadata": { "namespace": "tools", "name": "allow" },
+                            "spec": { "podSelector": {}, "ingress": [{ "from": [{
+                                "namespaceSelector": { "matchLabels": { "team": "storefront" } }
+                            }] }] } }]
+                    }),
+                ),
+                path if path.starts_with("/apis/gateway.networking.k8s.io/") => (
+                    404,
+                    serde_json::json!({
+                        "status": "Failure", "message": "not found", "reason": "NotFound", "code": 404
+                    }),
+                ),
+                path => panic!("unexpected URL {path}"),
+            };
+            Ok::<_, Infallible>(
+                Response::builder()
+                    .status(status)
+                    .body(Body::from(body.to_string().into_bytes()))
+                    .unwrap(),
+            )
+        });
+        let client = Client::new(service, "shop");
+        let target = ResourceId::new(Kind::Namespace, "", "shop");
+        let (graph, unknown) = collect(&client, &target, &RuleSet::default(), None)
+            .await
+            .unwrap();
+        let links = graph.namespace_impact("shop");
+        assert_eq!(links.len(), 3);
+        assert!(
+            links
+                .iter()
+                .any(|link| link.to == target && link.from.name == "allow")
+        );
+        assert!(
+            links
+                .iter()
+                .any(|link| link.to.namespace == "shop" && link.from.name == "remote")
+        );
+        assert!(
+            links
+                .iter()
+                .any(|link| link.from.kind == Kind::PersistentVolume)
+        );
+        assert!(unknown.is_empty());
+    }
 
     #[tokio::test]
     async fn pod_preview_keeps_same_namespace_links_when_namespace_labels_are_denied() {

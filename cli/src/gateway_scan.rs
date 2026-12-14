@@ -70,10 +70,15 @@ impl GatewayApis {
         }
         let mut scans = Vec::new();
         let mut grant_objects = Vec::new();
-        if target.kind == Kind::Service
+        if matches!(target.kind, Kind::Service | Kind::Namespace)
             && let Some(resource) = &self.reference_grant
         {
-            let api = Api::namespaced_with(client.clone(), &target.namespace, resource);
+            let namespace = if target.kind == Kind::Namespace {
+                &target.name
+            } else {
+                &target.namespace
+            };
+            let api = Api::namespaced_with(client.clone(), namespace, resource);
             let (objects, unknown) = read(api, "ReferenceGrant", |object: &DynamicObject| {
                 vec![object.clone()]
             })
