@@ -23,6 +23,11 @@ references, NetworkPolicy selectors, and Gateway API routes.
 The webhook development endpoint accepts Kubernetes v1 admission reviews and watches built-in dependency sources. It
 also discovers supported Gateway API routes and grants at startup. It warns when it finds dependencies or when its
 snapshot is incomplete. Admission enforcement and packaged releases are planned.
+
+Set `DELETESENSE_LISTEN`, `DELETESENSE_TLS_CERT`, and `DELETESENSE_TLS_KEY` to serve HTTPS. Without a
+certificate and key, the development endpoint only listens on loopback. The webhook serves `/validate`, `/livez`, and
+`/readyz`. Configure the Kubernetes webhook with `failurePolicy: Ignore`. Watch permissions apply to dependency sources
+and exclude Secrets.
 The tasks for each milestone are in [docs/roadmap.md](docs/roadmap.md).
 
 | Milestone | Target | Result |

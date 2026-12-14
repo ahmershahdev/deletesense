@@ -25,6 +25,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
+      - run: cargo build --locked -p deletesense-webhook
+      - run: bash tests/e2e/webhook-https.sh
 
   docs:
     runs-on: ubuntu-latest
