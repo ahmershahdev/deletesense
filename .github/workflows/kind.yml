@@ -53,12 +53,13 @@ jobs:
           DELETESENSE_DEMO: "1"
         run: |
           cast="$RUNNER_TEMP/secret-restart.cast"
+          transcript='.[1:] | map(select(.[1] == "o") | .[2]) | join("")'
           if ! "$RUNNER_TEMP/asciinema" rec --headless --return --command 'bash tests/e2e/secret-restart.sh' \
             --capture-env TERM --window-size 144x24 --idle-time-limit 0.6 --title 'DeleteSense predicts a restart failure' "$cast"; then
-            "$RUNNER_TEMP/asciinema" cat "$cast"
+            jq -rs "$transcript" "$cast"
             exit 1
           fi
-          "$RUNNER_TEMP/asciinema" cat "$cast" | tee "$RUNNER_TEMP/secret-restart.txt"
+          jq -rs "$transcript" "$cast" | tee "$RUNNER_TEMP/secret-restart.txt"
           grep -F CreateContainerConfigError "$RUNNER_TEMP/secret-restart.txt"
           "$RUNNER_TEMP/agg" --font-family 'DejaVu Sans Mono' --font-size 16 --idle-time-limit 0.6 \
             "$cast" "$RUNNER_TEMP/secret-restart.gif"
