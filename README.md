@@ -46,6 +46,7 @@ Use a non-empty reason of up to 1,024 bytes. DeleteSense attaches the reason and
 audit annotations when it applies the override.
 The tasks for each milestone are in [docs/roadmap.md](docs/roadmap.md).
 The [reference guide](docs/references.md) lists supported Kubernetes fields, effects and examples.
+The [website](site/README.md) includes a sample impact preview and a guide to installing and using the kubectl plugin.
 
 | Milestone | Target | Result |
 | --- | --- | --- |

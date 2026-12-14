@@ -25,9 +25,14 @@ Field paths such as spec.rules[0].http.paths[0].backend.service.name identify wh
 Missing read permission leaves unknowns in any real-cluster preview. An empty result is only meaningful within
 the resources and reference types the tool could inspect. A preview also reflects a point in time.
 
+## Install the kubectl plugin
+
+Follow https://deletesense.ahmershah.dev/guide/#install to install with Krew or download a signed release.
+Run kubectl deletesense secret/checkout-token -n shop with a resource and namespace from your cluster.
+
 ## Links
 
-- Impact demo: https://deletesense.ahmershah.dev/
+- Impact preview: https://deletesense.ahmershah.dev/
 - Guide: https://deletesense.ahmershah.dev/guide/
 - Roadmap: https://github.com/ahmershahdev/deletesense/blob/main/docs/roadmap.md
 - License: Apache-2.0

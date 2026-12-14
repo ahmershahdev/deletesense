@@ -4,7 +4,7 @@
 
 ## Documentation
 
-- [Impact demo](https://deletesense.ahmershah.dev/): Example consequences of removing a Secret, ConfigMap, or Service.
-- [Reading a deletion preview](https://deletesense.ahmershah.dev/guide/): Impact timing, reference fields, and coverage.
+- [Impact preview](https://deletesense.ahmershah.dev/): Example consequences of removing a Secret, ConfigMap, or Service.
+- [Install and use DeleteSense](https://deletesense.ahmershah.dev/guide/): Plugin installation, impact timing, reference fields, and coverage.
 - [Full text](https://deletesense.ahmershah.dev/llms-full.txt): The demo examples and guide in one file.
 - [Project source and status](https://github.com/ahmershahdev/deletesense): Source, license, development status, and roadmap.
