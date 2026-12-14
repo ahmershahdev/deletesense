@@ -7,7 +7,7 @@ and the README describes what now works. Each item is one pull request, or sever
 
 Target: 2027-03-28. Ask what breaks if a Secret, ConfigMap or Service is deleted, on a real cluster.
 
-- [ ] Cargo workspace with formatting, clippy, unit tests and CI
+- [x] Cargo workspace with formatting, clippy, unit tests and CI
 - [ ] Graph engine with typed links and effects
 - [ ] Extractors for Pods, Deployments, StatefulSets, DaemonSets, Jobs and CronJobs
 - [ ] Service selectors and Ingress backends
