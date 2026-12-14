@@ -1,0 +1,4 @@
+spec:
+  credentials:
+    name: reader-token
+    team/namespace: ops

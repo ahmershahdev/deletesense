@@ -9,12 +9,13 @@ use petgraph::{
     visit::EdgeRef,
 };
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Kind {
     ClusterRole,
     ClusterRoleBinding,
     ConfigMap,
     CronJob,
+    Custom { group: String, kind: String },
     DaemonSet,
     Deployment,
     Gateway,
@@ -43,6 +44,7 @@ pub enum Kind {
 impl fmt::Display for Kind {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Custom { group, kind } => write!(formatter, "{kind}.{group}"),
             Self::GrpcRoute => formatter.write_str("GRPCRoute"),
             Self::HttpRoute => formatter.write_str("HTTPRoute"),
             Self::TcpRoute => formatter.write_str("TCPRoute"),
