@@ -41,7 +41,7 @@ Target: 2027-04-25. Catch the delete before it happens.
 Target: 2027-05-09. The same protection for clusters that already run Kubewarden.
 
 - [x] Policy compiled to WebAssembly with settings validation
-- [ ] Direct reference checks through context-aware calls
+- [x] Direct reference checks through context-aware calls
 - [ ] Unit tests and end-to-end tests with `kwctl`
 - [ ] Signed policy published to GHCR
 - [ ] Guide: when to use the policy and when to use the webhook

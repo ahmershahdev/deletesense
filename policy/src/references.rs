@@ -148,3 +148,107 @@ fn warn(message: &str) -> CallResult {
         warnings: Some(vec![message.into()]),
     })?)
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    struct FixtureReader {
+        denied: Option<&'static str>,
+        active: bool,
+    }
+
+    impl Reader for FixtureReader {
+        fn list<K: ListableResource + DeserializeOwned + Clone>(
+            &self,
+            namespace: &str,
+        ) -> Result<Vec<K>, ()> {
+            assert_eq!(namespace, "shop");
+            assert_ne!(K::KIND, "Secret");
+            if self.denied == Some(K::KIND) {
+                return Err(());
+            }
+            let objects = match K::KIND {
+                "Pod" => json!([{ "metadata": {"namespace":"shop", "name":"reader"}, "spec": {
+                    "containers": [{"name":"app", "envFrom":[{"secretRef":{"name":"token"}}]}]
+                }}]),
+                "Ingress" => json!([{ "metadata": {"namespace":"shop", "name":"front"}, "spec": {
+                    "defaultBackend": {"service": {"name":"checkout", "port":{"number":80}}}
+                }}]),
+                _ => json!([]),
+            };
+            serde_json::from_value(objects).map_err(|_| ())
+        }
+
+        fn namespace_active(&self, namespace: &str) -> Result<bool, ()> {
+            assert_eq!(namespace, "shop");
+            Ok(self.active)
+        }
+    }
+
+    fn evaluate(kind: &str, name: &str, reader: FixtureReader) -> Value {
+        let payload = json!({"request": {
+            "operation": "DELETE", "namespace": "shop", "name": name, "kind": {"kind":kind},
+            "userInfo": {"username":"operator"}
+        }});
+        let response =
+            crate::validate_with(&serde_json::to_vec(&payload).unwrap(), &reader).unwrap();
+        serde_json::from_slice(&response).unwrap()
+    }
+
+    #[test]
+    fn blocks_direct_workload_and_ingress_dependencies() {
+        for (kind, name) in [("Secret", "token"), ("Service", "checkout")] {
+            let response = evaluate(
+                kind,
+                name,
+                FixtureReader {
+                    denied: None,
+                    active: true,
+                },
+            );
+            assert_eq!(response["accepted"], false);
+            assert_eq!(response["code"], 403);
+        }
+    }
+
+    #[test]
+    fn denied_reads_are_unknown_and_terminating_namespaces_are_allowed() {
+        let response = evaluate(
+            "Secret",
+            "token",
+            FixtureReader {
+                denied: Some("Deployment"),
+                active: true,
+            },
+        );
+        assert_eq!(response["accepted"], true);
+        assert!(
+            response["warnings"][0]
+                .as_str()
+                .unwrap()
+                .contains("unknown")
+        );
+        let response = evaluate(
+            "Secret",
+            "token",
+            FixtureReader {
+                denied: None,
+                active: false,
+            },
+        );
+        assert_eq!(response["accepted"], true);
+        let response = evaluate(
+            "ConfigMap",
+            "other",
+            FixtureReader {
+                denied: None,
+                active: true,
+            },
+        );
+        assert_eq!(response["accepted"], true);
+        assert!(response["warnings"].is_null());
+    }
+}

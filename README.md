@@ -36,8 +36,9 @@ The webhook permits garbage collection and namespace cleanup.
 CI checks a 250 ms p95 budget for warning decisions over a graph with 10,000 dependent Pods.
 Scrape `/metrics` for Prometheus counters for warning, block, and override decisions and a gauge for graph snapshot age.
 
-The Kubewarden development module builds for `wasm32-wasip1` and validates its target settings. Context-aware reference
-checks are planned.
+The Kubewarden policy builds for `wasm32-wasip1`. It checks direct workload and ServiceAccount references to Secrets,
+workload references to ConfigMaps, and Ingress backends that reference Services. Required context reads are listed in
+[policy/metadata.yaml](policy/metadata.yaml). The webhook follows transitive dependencies in its watched graph.
 
 To override a block, set `deletesense.ahmershah.dev/override-reason` on the resource before requesting deletion.
 Use a non-empty reason of up to 1,024 bytes. DeleteSense attaches the reason and the deleting identity to the admission
