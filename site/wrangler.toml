@@ -1,0 +1,17 @@
+name = "deletesense"
+main = "worker.mjs"
+compatibility_date = "2026-12-14"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "deletesense.ahmershah.dev", custom_domain = true }]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = true
+html_handling = "none"
+
+[[ratelimits]]
+name = "PAGE_LIMIT"
+namespace_id = "571836"
+simple = { limit = 120, period = 60 }

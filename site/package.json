@@ -2,9 +2,14 @@
   "name": "deletesense-site",
   "private": true,
   "scripts": {
-    "test": "playwright test"
+    "build": "node build.mjs",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
+    "test": "npm run build && node --test tests/worker.test.mjs && playwright test demo.spec.mjs",
+    "test:preview": "npm run build && wrangler deploy --dry-run"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.0"
+    "@playwright/test": "1.66.0",
+    "wrangler": "4.173.1"
   }
 }

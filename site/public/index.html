@@ -5,11 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#141218">
   <meta name="description" content="Explore how DeleteSense traces Kubernetes references and shows what a resource deletion could break.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DeleteSense">
+  <meta property="og:title" content="DeleteSense — Kubernetes deletion previews">
+  <meta property="og:description" content="See what depends on a Kubernetes resource and when a deletion could affect it.">
+  <meta property="og:url" content="https://deletesense.ahmershah.dev/">
   <title>DeleteSense — Kubernetes deletion previews</title>
   <link rel="canonical" href="https://deletesense.ahmershah.dev/">
   <link rel="icon" type="image/svg+xml" href="/assets/mark.svg">
   <link rel="stylesheet" href="/assets/site.css">
-  <script src="/assets/demo.js" defer></script>
+  <script type="application/ld+json" nonce="__CSP_NONCE__">
+    {"@context":"https://schema.org","@graph":[
+      {"@type":"WebSite","name":"DeleteSense","url":"https://deletesense.ahmershah.dev/"},
+      {"@type":"SoftwareSourceCode","name":"DeleteSense","url":"https://deletesense.ahmershah.dev/",
+       "codeRepository":"https://github.com/ahmershahdev/deletesense",
+       "license":"https://www.apache.org/licenses/LICENSE-2.0"}
+    ]}
+  </script>
+  <script src="/assets/demo.js" nonce="__CSP_NONCE__" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -20,6 +33,7 @@
       </a>
       <nav aria-label="Primary">
         <a href="#impact">Impact demo</a>
+        <a href="/guide/">Guide</a>
         <a href="https://github.com/ahmershahdev/deletesense">GitHub <span aria-hidden="true">↗</span></a>
       </nav>
     </div>
