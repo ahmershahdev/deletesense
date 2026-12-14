@@ -32,6 +32,10 @@ and exclude Secrets.
 The default admission mode is `warn`. Label a namespace `deletesense.ahmershah.dev/mode=block` to reject deletions with
 known direct `now` or `on-restart` effects. The webhook checks live Namespace metadata before denying a request. Degraded
 effects, incomplete reads, and dry runs use warnings. Cluster-scoped deletions stay in warn mode.
+
+To override a block, set `deletesense.ahmershah.dev/override-reason` on the resource before requesting deletion.
+Use a non-empty reason of up to 1,024 bytes. DeleteSense attaches the reason and the deleting identity to the admission
+audit annotations when it applies the override.
 The tasks for each milestone are in [docs/roadmap.md](docs/roadmap.md).
 
 | Milestone | Target | Result |
