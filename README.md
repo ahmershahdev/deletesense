@@ -38,6 +38,7 @@ Build from this checkout with `cargo install --path cli --locked`. Put Cargo’s
 ```sh
 kubectl deletesense secret/checkout-token -n shop
 kubectl deletesense service/checkout -n shop --output json
+kubectl deletesense gateway/public -n infra
 ```
 
 The plugin reads the current kubeconfig context unless you specify `--context`. It needs `get` access to target metadata
@@ -47,7 +48,8 @@ and `list` access for the following scans. Restricted reads appear as unknowns.
 | --- | --- |
 | Secret | Workloads and ServiceAccounts in the target namespace |
 | ConfigMap | Workloads in the target namespace |
-| Service | Ingresses in the target namespace |
+| Service | Ingresses and Gateway API ReferenceGrants in the target namespace, plus Gateway API Routes cluster-wide |
+| Gateway | Gateway API Routes cluster-wide |
 | ServiceAccount | Workloads in the target namespace and RBAC bindings cluster-wide |
 | Role | RoleBindings in the target namespace |
 | ClusterRole | RBAC bindings cluster-wide |
@@ -55,6 +57,9 @@ and `list` access for the following scans. Restricted reads appear as unknowns.
 | PersistentVolume | PersistentVolumeClaims cluster-wide |
 | StorageClass | Workloads, PersistentVolumes, and PersistentVolumeClaims cluster-wide |
 | PriorityClass | Workloads cluster-wide |
+
+Service and Gateway previews discover the Gateway API resources served by the cluster. A cluster without Gateway API
+can still preview Service references from Ingresses.
 
 | Code | Meaning |
 | --- | --- |
