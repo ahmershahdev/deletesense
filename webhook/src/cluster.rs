@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, fmt::Debug, sync::Arc, time::Duration};
 
-use deletesense_engine::{DependencyGraph, Kind, Link, workload};
+use deletesense_engine::{Kind, access, network, storage, workload};
 use futures_util::StreamExt;
 use kube::{
     Api, Client, Resource,
@@ -17,21 +17,25 @@ use tokio::{
 
 use crate::{GraphReader, Snapshot};
 
+mod selectors;
+
+use selectors::{Projection, build_graph};
+
 type ObjectKey = (String, String);
 
 enum Change {
     Begin,
-    Load(ObjectKey, Vec<Link>),
+    Load(ObjectKey, Projection),
     Finish,
-    Apply(ObjectKey, Vec<Link>),
+    Apply(ObjectKey, Projection),
     Remove(ObjectKey),
     Unavailable,
 }
 
 #[derive(Default)]
 struct Source {
-    active: BTreeMap<ObjectKey, Vec<Link>>,
-    staging: Option<BTreeMap<ObjectKey, Vec<Link>>>,
+    active: BTreeMap<ObjectKey, Projection>,
+    staging: Option<BTreeMap<ObjectKey, Projection>>,
     ready: bool,
     initialized: bool,
 }
@@ -75,6 +79,15 @@ pub fn watch(client: Client) -> GraphReader {
         Kind::DaemonSet,
         Kind::Job,
         Kind::CronJob,
+        Kind::ServiceAccount,
+        Kind::RoleBinding,
+        Kind::ClusterRoleBinding,
+        Kind::PersistentVolume,
+        Kind::PersistentVolumeClaim,
+        Kind::Ingress,
+        Kind::Service,
+        Kind::Namespace,
+        Kind::NetworkPolicy,
     ];
     let sources = kinds
         .into_iter()
@@ -83,22 +96,52 @@ pub fn watch(client: Client) -> GraphReader {
     let (updates, read_updates) = mpsc::channel(256);
     let (publisher, reader) = watch::channel(None);
     tokio::spawn(publish(read_updates, sources, publisher));
-    spawn(&client, &updates, Kind::Pod, workload::pod);
+    spawn(&client, &updates, Kind::Pod, selectors::pod);
     spawn(&client, &updates, Kind::Deployment, workload::deployment);
     spawn(&client, &updates, Kind::StatefulSet, workload::stateful_set);
     spawn(&client, &updates, Kind::DaemonSet, workload::daemon_set);
     spawn(&client, &updates, Kind::Job, workload::job);
     spawn(&client, &updates, Kind::CronJob, workload::cron_job);
+    spawn(
+        &client,
+        &updates,
+        Kind::ServiceAccount,
+        access::service_account,
+    );
+    spawn(&client, &updates, Kind::RoleBinding, access::role_binding);
+    spawn(
+        &client,
+        &updates,
+        Kind::ClusterRoleBinding,
+        access::cluster_role_binding,
+    );
+    spawn(
+        &client,
+        &updates,
+        Kind::PersistentVolume,
+        storage::persistent_volume,
+    );
+    spawn(
+        &client,
+        &updates,
+        Kind::PersistentVolumeClaim,
+        storage::persistent_volume_claim,
+    );
+    spawn(&client, &updates, Kind::Ingress, network::ingress);
+    spawn(&client, &updates, Kind::Service, selectors::service);
+    spawn(&client, &updates, Kind::Namespace, selectors::namespace);
+    spawn(&client, &updates, Kind::NetworkPolicy, selectors::policy);
     reader
 }
 
-fn spawn<K>(
+fn spawn<K, T>(
     client: &Client,
     updates: &mpsc::Sender<(Kind, Change)>,
     kind: Kind,
-    extract: fn(&K) -> Vec<Link>,
+    extract: fn(&K) -> T,
 ) where
     K: Clone + Debug + DeserializeOwned + Resource<DynamicType = ()> + Send + Sync + 'static,
+    T: Into<Projection> + 'static,
 {
     let updates = updates.clone();
     let events =
@@ -109,8 +152,12 @@ fn spawn<K>(
             let change = match event {
                 Ok(Event::Init) => Change::Begin,
                 Ok(Event::InitDone) => Change::Finish,
-                Ok(Event::InitApply(object)) => Change::Load(object_key(&object), extract(&object)),
-                Ok(Event::Apply(object)) => Change::Apply(object_key(&object), extract(&object)),
+                Ok(Event::InitApply(object)) => {
+                    Change::Load(object_key(&object), extract(&object).into())
+                }
+                Ok(Event::Apply(object)) => {
+                    Change::Apply(object_key(&object), extract(&object).into())
+                }
                 Ok(Event::Delete(object)) => Change::Remove(object_key(&object)),
                 Err(_) => Change::Unavailable,
             };
@@ -150,10 +197,7 @@ async fn publish(
                 None => { publisher.send_replace(None); return; }
             },
             _ = refresh.tick(), if dirty => {
-                let mut graph = DependencyGraph::default();
-                for link in sources.values().flat_map(|source| source.active.values()).flatten() {
-                    graph.add_link(link.clone());
-                }
+                let graph = build_graph(sources.values().flat_map(|source| source.active.values()));
                 publisher.send_replace(Some(Arc::new(Snapshot {
                     graph, synchronized: sources.values().all(Source::synchronized),
                 })));
@@ -182,13 +226,13 @@ mod tests {
         let new = ("shop".into(), "new".into());
         let mut store = Source::default();
         store.update(Change::Begin);
-        store.update(Change::Load(old.clone(), Vec::new()));
+        store.update(Change::Load(old.clone(), Vec::new().into()));
         assert!(!store.synchronized());
         assert!(store.active.is_empty());
         store.update(Change::Finish);
         assert!(store.synchronized());
         store.update(Change::Begin);
-        store.update(Change::Load(new.clone(), Vec::new()));
+        store.update(Change::Load(new.clone(), Vec::new().into()));
         assert!(!store.synchronized());
         assert!(store.active.contains_key(&old));
         assert!(!store.active.contains_key(&new));
@@ -204,7 +248,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn workload_watchers_do_not_request_secrets() {
+    async fn graph_watchers_do_not_request_secrets() {
         let count = Arc::new(AtomicUsize::new(0));
         let service = {
             let count = count.clone();
@@ -223,7 +267,7 @@ mod tests {
         time::timeout(Duration::from_secs(2), async {
             loop {
                 reader.changed().await.unwrap();
-                if count.load(Ordering::Relaxed) >= 6 {
+                if count.load(Ordering::Relaxed) >= 15 {
                     break;
                 }
             }

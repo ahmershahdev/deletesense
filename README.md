@@ -20,9 +20,9 @@ Secret it mounts, so the most dangerous links are missing from the picture.
 The kubectl plugin previews direct workload, networking, RBAC, storage, and priority references.
 The engine also models workload identities, image pull Secrets, RBAC bindings, named storage and priority
 references, NetworkPolicy selectors, and Gateway API routes.
-The webhook development endpoint accepts Kubernetes v1 admission reviews and watches workload references in the current
-cluster. It returns warnings when it finds matching dependencies or when its snapshot is incomplete. Networking and RBAC
-watches, admission enforcement, and packaged releases are planned.
+The webhook development endpoint accepts Kubernetes v1 admission reviews and watches workload, identity, RBAC, storage,
+Ingress, Service, and NetworkPolicy dependencies. It warns when it finds dependencies or when its snapshot is incomplete.
+Gateway API watches, admission enforcement, and packaged releases are planned.
 The tasks for each milestone are in [docs/roadmap.md](docs/roadmap.md).
 
 | Milestone | Target | Result |
