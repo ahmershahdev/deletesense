@@ -17,6 +17,7 @@ use tokio::{
 
 use crate::{GraphReader, Snapshot};
 
+mod gateway_watch;
 mod selectors;
 
 use selectors::{Projection, build_graph};
@@ -72,6 +73,12 @@ impl Source {
 }
 
 pub fn watch(client: Client) -> GraphReader {
+    let (publisher, reader) = watch::channel(None);
+    tokio::spawn(start(client, publisher));
+    reader
+}
+
+async fn start(client: Client, publisher: watch::Sender<Option<Arc<Snapshot>>>) {
     let kinds = [
         Kind::Pod,
         Kind::Deployment,
@@ -89,13 +96,22 @@ pub fn watch(client: Client) -> GraphReader {
         Kind::Namespace,
         Kind::NetworkPolicy,
     ];
-    let sources = kinds
+    let mut sources: BTreeMap<_, _> = kinds
         .into_iter()
         .map(|kind| (kind, Source::default()))
         .collect();
     let (updates, read_updates) = mpsc::channel(256);
-    let (publisher, reader) = watch::channel(None);
-    tokio::spawn(publish(read_updates, sources, publisher));
+    let (resources, discovery_complete) = gateway_watch::discover(&client).await;
+    for (kind, resource) in resources {
+        sources.insert(kind.clone(), Source::default());
+        let projection_kind = kind.clone();
+        subscribe(
+            Api::all_with(client.clone(), &resource),
+            &updates,
+            kind,
+            move |object| gateway_watch::projection(&projection_kind, object),
+        );
+    }
     spawn(&client, &updates, Kind::Pod, selectors::pod);
     spawn(&client, &updates, Kind::Deployment, workload::deployment);
     spawn(&client, &updates, Kind::StatefulSet, workload::stateful_set);
@@ -131,7 +147,8 @@ pub fn watch(client: Client) -> GraphReader {
     spawn(&client, &updates, Kind::Service, selectors::service);
     spawn(&client, &updates, Kind::Namespace, selectors::namespace);
     spawn(&client, &updates, Kind::NetworkPolicy, selectors::policy);
-    reader
+    drop(updates);
+    publish(read_updates, sources, publisher, discovery_complete).await;
 }
 
 fn spawn<K, T>(
@@ -143,9 +160,20 @@ fn spawn<K, T>(
     K: Clone + Debug + DeserializeOwned + Resource<DynamicType = ()> + Send + Sync + 'static,
     T: Into<Projection> + 'static,
 {
+    subscribe(Api::all(client.clone()), updates, kind, extract);
+}
+
+fn subscribe<K, T>(
+    api: Api<K>,
+    updates: &mpsc::Sender<(Kind, Change)>,
+    kind: Kind,
+    extract: impl Fn(&K) -> T + Send + 'static,
+) where
+    K: Clone + Debug + DeserializeOwned + Resource + Send + Sync + 'static,
+    T: Into<Projection> + 'static,
+{
     let updates = updates.clone();
-    let events =
-        watcher::watcher(Api::all(client.clone()), watcher::Config::default()).default_backoff();
+    let events = watcher::watcher(api, watcher::Config::default()).default_backoff();
     tokio::spawn(async move {
         tokio::pin!(events);
         while let Some(event) = events.next().await {
@@ -181,6 +209,7 @@ async fn publish(
     mut updates: mpsc::Receiver<(Kind, Change)>,
     mut sources: BTreeMap<Kind, Source>,
     publisher: watch::Sender<Option<Arc<Snapshot>>>,
+    discovery_complete: bool,
 ) {
     let mut dirty = false;
     let mut refresh = time::interval(Duration::from_millis(100));
@@ -199,7 +228,7 @@ async fn publish(
             _ = refresh.tick(), if dirty => {
                 let graph = build_graph(sources.values().flat_map(|source| source.active.values()));
                 publisher.send_replace(Some(Arc::new(Snapshot {
-                    graph, synchronized: sources.values().all(Source::synchronized),
+                    graph, synchronized: discovery_complete && sources.values().all(Source::synchronized),
                 })));
                 dirty = false;
             }
@@ -255,7 +284,13 @@ mod tests {
             tower::service_fn(move |request: Request<Body>| {
                 assert_eq!(request.method(), "GET");
                 assert!(!request.uri().path().contains("/secrets"));
-                count.fetch_add(1, Ordering::Relaxed);
+                if !request
+                    .uri()
+                    .path()
+                    .starts_with("/apis/gateway.networking.k8s.io/")
+                {
+                    count.fetch_add(1, Ordering::Relaxed);
+                }
                 async move {
                     Ok::<_, Infallible>(Response::builder().status(403).body(Body::from(
                         b"{\"kind\":\"Status\",\"status\":\"Failure\",\"code\":403,\"reason\":\"Forbidden\",\"message\":\"denied\"}".to_vec()
