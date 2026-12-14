@@ -43,7 +43,7 @@ Target: 2027-05-09. The same protection for clusters that already run Kubewarden
 - [x] Policy compiled to WebAssembly with settings validation
 - [x] Direct reference checks through context-aware calls
 - [x] Unit tests and end-to-end tests with `kwctl`
-- [ ] Signed policy published to GHCR
+- [x] Signed policy published to GHCR
 - [ ] Guide: when to use the policy and when to use the webhook
 
 ## M5 Packaging and v1.0.0
