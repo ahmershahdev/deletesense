@@ -116,6 +116,13 @@ impl RuleSet {
         Ok(result)
     }
 
+    pub(super) fn covers(&self, kind: &Kind) -> bool {
+        self.0
+            .values()
+            .flatten()
+            .any(|rule| rule.target_kind() == kind)
+    }
+
     pub(super) async fn references(&self, client: &Client, target: &ResourceId) -> Vec<Scan> {
         let mut scans = Vec::new();
         for ((source, scope), rules) in &self.0 {
@@ -214,6 +221,38 @@ pub(super) fn valid_source_kind(kind: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric())
 }
 
+pub(super) async fn resolve_target(
+    client: &Client,
+    group: &str,
+    kind: &str,
+) -> Result<Option<(ApiResource, bool)>, String> {
+    let group_list = client
+        .list_api_groups()
+        .await
+        .map_err(|error| discovery_issue(group, error))?;
+    let Some(group_entry) = group_list
+        .groups
+        .into_iter()
+        .find(|entry| entry.name == group)
+    else {
+        return Ok(None);
+    };
+    let mut checked = BTreeSet::new();
+    for version in group_entry
+        .preferred_version
+        .iter()
+        .chain(&group_entry.versions)
+    {
+        if dns_label(&version.version)
+            && checked.insert(&version.version)
+            && let Some(resource) = discover(client, group, &version.version, kind).await?
+        {
+            return Ok(Some(resource));
+        }
+    }
+    Ok(None)
+}
+
 async fn discover(
     client: &Client,
     group: &str,
@@ -302,5 +341,48 @@ mod tests {
         let rules = br#"{"rules":[{"source":{"apiVersion":"v1","kind":"Secret"},
             "target":"configmap","namePath":"/data/name","effect":"now"}]}"#;
         assert!(RuleSet::parse(rules.as_slice()).is_err());
+    }
+
+    #[tokio::test]
+    async fn custom_targets_use_discovered_scope_and_read_metadata_only() {
+        let service = tower::service_fn(|request: Request<Body>| async move {
+            let body = match request.uri().path() {
+                "/apis" => json!({"groups":[{"name": "reports.example.dev", "versions": [
+                    { "groupVersion": "reports.example.dev/v1", "version": "v1" }
+                ]}]}),
+                "/apis/reports.example.dev/v1" => json!({"groupVersion": "reports.example.dev/v1",
+                    "resources": [{ "kind": "Report", "name": "reports", "singularName": "report",
+                        "namespaced": false, "verbs": ["get"] }]}),
+                "/apis/reports.example.dev/v1/reports/team" => {
+                    assert_eq!(
+                        request.headers()["accept"],
+                        "application/json;as=PartialObjectMetadata;g=meta.k8s.io;v=v1"
+                    );
+                    json!({"metadata": {"name": "team"}})
+                }
+                path => panic!("unexpected URL {path}"),
+            };
+            Ok::<_, Infallible>(Response::new(Body::from(body.to_string().into_bytes())))
+        });
+        let client = Client::new(service, "tools");
+        let (resource, namespaced) = resolve_target(&client, "reports.example.dev", "Report")
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!namespaced);
+        let target = ResourceId::new(
+            preview_kind("Report.reports.example.dev").unwrap(),
+            "",
+            "team",
+        );
+        let (graph, unknown) =
+            crate::scan::collect(&client, &target, &RuleSet::default(), Some(&resource))
+                .await
+                .unwrap();
+        assert!(graph.impact(&target).is_empty());
+        assert_eq!(
+            unknown,
+            ["no reference rules cover Report.reports.example.dev"]
+        );
     }
 }

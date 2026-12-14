@@ -82,8 +82,8 @@ fn preview_kind(value: &str) -> Option<Kind> {
 
 fn parse_target(value: &str) -> Result<Target, &'static str> {
     let (kind, name) = value.split_once('/').ok_or("use kind/name")?;
-    let kind = known_kind(kind).ok_or(
-        "supported kinds include secret, configmap, service, serviceaccount, role, clusterrole, pv, pvc, storageclass, priorityclass, gateway, and pod",
+    let kind = preview_kind(kind).ok_or(
+        "use a supported built-in kind (such as secret, service, or pod) or Kind.group for a custom resource",
     )?;
     if matches!(kind, Kind::Role | Kind::ClusterRole) {
         if matches!(name, "" | "." | "..")
@@ -147,35 +147,76 @@ async fn run(args: Args) -> Result<u8, Box<dyn std::error::Error>> {
         }
         None => Config::infer().await?,
     };
-    let namespace = if cluster_scoped(&args.resource.kind) {
+    if args
+        .namespace
+        .as_ref()
+        .is_some_and(|name| name.len() > 63 || !dns_label(name))
+    {
+        return Err("namespace must be a DNS label".into());
+    }
+    let default_namespace = config.default_namespace.clone();
+    let client = Client::try_from(config)?;
+    let custom = match &args.resource.kind {
+        Kind::Custom { group, kind } => match custom_scan::resolve_target(&client, group, kind)
+            .await
+        {
+            Ok(Some(resource)) => Some(resource),
+            Ok(None) => return Err(format!("{kind}.{group} is not served by this cluster").into()),
+            Err(issue) => {
+                let target = ResourceId::new(
+                    args.resource.kind,
+                    args.namespace.unwrap_or_default(),
+                    args.resource.name,
+                );
+                return Ok(report(&target, &[], &[issue], args.output));
+            }
+        },
+        _ => None,
+    };
+    let cluster = custom.as_ref().map_or_else(
+        || cluster_scoped(&args.resource.kind),
+        |(_, namespaced)| !namespaced,
+    );
+    let namespace = if cluster {
         if args.namespace.is_some() {
             return Err(format!("{} targets are cluster-scoped", args.resource.kind).into());
         }
         String::new()
     } else {
-        let namespace = args
-            .namespace
-            .unwrap_or_else(|| config.default_namespace.clone());
+        let namespace = args.namespace.unwrap_or(default_namespace);
         if namespace.len() > 63 || !dns_label(&namespace) {
             return Err("namespace must be a DNS label".into());
         }
         namespace
     };
     let target = ResourceId::new(args.resource.kind, namespace, args.resource.name);
-    let client = Client::try_from(config)?;
-    let (graph, unknown) = scan::collect(&client, &target, &rules).await?;
-    let links = graph.impact(&target);
-    match args.output {
+    let (graph, unknown) = scan::collect(
+        &client,
+        &target,
+        &rules,
+        custom.as_ref().map(|(api, _)| api),
+    )
+    .await?;
+    Ok(report(
+        &target,
+        &graph.impact(&target),
+        &unknown,
+        args.output,
+    ))
+}
+
+fn report(target: &ResourceId, links: &[&Link], unknown: &[String], output: Output) -> u8 {
+    match output {
         Output::Json => {
-            let refs: Vec<_> = links.iter().map(|link| link_json(link, &target)).collect();
+            let refs: Vec<_> = links.iter().map(|link| link_json(link, target)).collect();
             println!(
                 "{}",
-                json!({ "target": resource_json(&target), "links": refs, "unknown": unknown })
+                json!({ "target": resource_json(target), "links": refs, "unknown": unknown })
             );
         }
-        Output::Table => print_table(&target, &links, &unknown),
+        Output::Table => print_table(target, links, unknown),
     }
-    Ok(report_code(links.len(), unknown.len()))
+    report_code(links.len(), unknown.len())
 }
 
 fn report_code(links: usize, unknown: usize) -> u8 {
