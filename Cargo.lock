@@ -445,6 +445,8 @@ dependencies = [
 name = "deletesense-policy"
 version = "0.1.0"
 dependencies = [
+ "deletesense-engine",
+ "k8s-openapi",
  "kubewarden-policy-sdk",
  "serde",
  "serde_json",
