@@ -1,0 +1,22 @@
+metadata: { name: checkout, namespace: shop }
+spec:
+  parentRefs:
+    - { name: public, namespace: infra }
+  rules:
+    - backendRefs:
+        - name: checkout
+          port: 8080
+          filters:
+            - type: RequestMirror
+              requestMirror:
+                backendRef: { name: canary, port: 8080 }
+        - { name: inventory, namespace: stock, port: 8080 }
+        - { name: ungranted, namespace: stock, port: 8080 }
+        - { group: example.dev, kind: ObjectBackend, name: files }
+      filters:
+        - type: RequestMirror
+          requestMirror:
+            backendRef: { name: shadow, port: 8080 }
+grant:
+  from: [{ group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: shop }]
+  to: [{ group: "", kind: Service, name: inventory }]

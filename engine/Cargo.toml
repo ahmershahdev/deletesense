@@ -9,6 +9,7 @@ description = "Kubernetes resource dependency analysis for DeleteSense"
 [dependencies]
 k8s-openapi.workspace = true
 petgraph = { version = "0.8.3", default-features = false, features = ["std"] }
+serde_json = "1"
 
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }

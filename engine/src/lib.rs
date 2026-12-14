@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod access;
+pub mod gateway;
 mod graph;
 pub mod network;
 pub mod network_policy;
