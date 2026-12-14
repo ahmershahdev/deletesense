@@ -199,3 +199,57 @@ async fn discover(
         entry.namespaced,
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::convert::Infallible;
+
+    use http::{Request, Response};
+    use kube::client::Body;
+    use serde_json::json;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn rules_list_the_custom_kind_in_the_target_namespace() {
+        let rules = RuleSet::parse(
+            br#"{"rules":[{"source":{"apiVersion":"reporting.example.dev/v1",
+            "kind":"Report"},"target":"secret","namePath":"/spec/token","effect":"on-restart"}]}"#
+                .as_slice(),
+        )
+        .unwrap();
+        let service = tower::service_fn(|request: Request<Body>| async move {
+            let body = match request.uri().path() {
+                "/apis/reporting.example.dev/v1" => {
+                    json!({ "groupVersion": "reporting.example.dev/v1",
+                    "resources": [{ "kind": "Report", "name": "reports", "singularName": "report",
+                        "namespaced": true, "verbs": ["list"] }] })
+                }
+                "/apis/reporting.example.dev/v1/namespaces/tools/reports" => {
+                    json!({ "metadata": {}, "items": [
+                    { "metadata": { "namespace": "tools", "name": "reader" }, "spec": { "token": "reader-token" } },
+                    { "metadata": { "namespace": "tools", "name": "broken" }, "spec": { "token": false } }
+                ] })
+                }
+                path => panic!("unexpected URL {path}"),
+            };
+            Ok::<_, Infallible>(Response::new(Body::from(body.to_string().into_bytes())))
+        });
+        let client = Client::new(service, "tools");
+        let target = ResourceId::new(Kind::Secret, "tools", "reader-token");
+        let scans = rules.references(&client, &target).await;
+        assert_eq!(
+            scans[0].0[0].from.to_string(),
+            "tools/Report.reporting.example.dev/reader"
+        );
+        assert_eq!(scans[0].0[0].to, target);
+        assert!(scans[1].1.is_some());
+    }
+
+    #[test]
+    fn configuration_rejects_the_core_secret_api_as_a_source() {
+        let rules = br#"{"rules":[{"source":{"apiVersion":"v1","kind":"Secret"},
+            "target":"configmap","namePath":"/data/name","effect":"now"}]}"#;
+        assert!(RuleSet::parse(rules.as_slice()).is_err());
+    }
+}

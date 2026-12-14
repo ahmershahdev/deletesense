@@ -70,6 +70,32 @@ Pod previews also read the Pod namespace metadata to evaluate NetworkPolicy name
 | 2 | One or more required reads were incomplete |
 | 3 | Invalid usage, missing target, or another operational error |
 
+### Custom resource references
+
+Pass a JSON rules file to look for references from your custom resources.
+
+```sh
+kubectl deletesense secret/reader-token -n tools --rules references.json
+```
+
+```json
+{
+  "rules": [
+    {
+      "source": { "apiVersion": "reporting.example.dev/v1", "kind": "Report" },
+      "target": "secret",
+      "namePath": "/spec/credentials/secretName",
+      "effect": "on-restart"
+    }
+  ]
+}
+```
+
+`namePath` selects an optional string using a [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901).
+For namespaced targets the rule uses the source namespace by default. Add `namespacePath` to read a namespace field
+from the source for cross-namespace references. Effects are `now`, `on-restart`, and `degraded`.
+The plugin needs `list` access for each matching source kind. Cross-namespace rules need a cluster-wide list.
+
 ## Stack
 
 Rust (stable), kube-rs, Axum, Tokio, petgraph, clap, Kubewarden policy SDK, WebAssembly, Helm, kind, GitHub Actions.
