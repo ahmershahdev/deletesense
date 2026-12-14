@@ -27,21 +27,17 @@ kubectl -n billing create configmap settings --from-literal=colour=navy
 kubectl -n billing apply -f - <<'YAML'
 apiVersion: apps/v1
 kind: Deployment
-metadata:
-  name: receiver
+metadata: { name: receiver }
 spec:
-  selector:
-    matchLabels: {app: receiver}
+  selector: { matchLabels: { app: receiver } }
   template:
-    metadata:
-      labels: {app: receiver}
+    metadata: { labels: { app: receiver } }
     spec:
       containers:
         - name: fixture
           image: example.invalid/fixture:unused
           imagePullPolicy: Never
-          envFrom:
-            - configMapRef: {name: settings}
+          envFrom: [{ configMapRef: { name: settings } }]
 YAML
 
 for _ in {1..20}; do

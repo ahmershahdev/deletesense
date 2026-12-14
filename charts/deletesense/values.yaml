@@ -17,3 +17,7 @@ resources:
   requests:
     cpu: 50m
     memory: 64Mi
+    ephemeralStorage: 16Mi
+  limits:
+    memory: 512Mi
+    ephemeralStorage: 128Mi

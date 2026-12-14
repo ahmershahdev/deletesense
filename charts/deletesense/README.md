@@ -28,6 +28,4 @@ helm upgrade --install guard ./charts/deletesense -n platform --create-namespace
   --set tls.issuer.name=platform-ca --wait
 ```
 
-The controller reads dependent workload and networking resources using `list` and `watch`.
-It uses `get` on Namespaces to verify block-mode opt-in and termination immediately before denial.
 See the [admission guide](../../docs/admission.md) to opt in to blocking after reviewing warnings.

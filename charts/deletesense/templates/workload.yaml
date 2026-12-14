@@ -19,6 +19,7 @@ spec:
         {{- include "deletesense.selector" . | nindent 8 }}
     spec:
       serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -40,6 +41,7 @@ spec:
             - name: DELETESENSE_TLS_KEY
               value: /certificates/tls.key
           volumeMounts:
+            - { name: kubernetes-api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
             - name: serving-certificate
               mountPath: /certificates
               readOnly: true
@@ -48,8 +50,22 @@ spec:
           readinessProbe:
             httpGet: { scheme: HTTPS, path: /readyz, port: https }
           resources:
-            {{- toYaml .Values.resources | nindent 12 }}
+            requests:
+              cpu: {{ .Values.resources.requests.cpu | quote }}
+              memory: {{ .Values.resources.requests.memory | quote }}
+              ephemeral-storage: {{ .Values.resources.requests.ephemeralStorage | quote }}
+            limits:
+              memory: {{ .Values.resources.limits.memory | quote }}
+              ephemeral-storage: {{ .Values.resources.limits.ephemeralStorage | quote }}
       volumes:
+        - name: kubernetes-api
+          projected:
+            sources:
+              - serviceAccountToken: { path: token, expirationSeconds: 3600 }
+              - configMap: { name: kube-root-ca.crt, items: [{ key: ca.crt, path: ca.crt }] }
+              - downwardAPI:
+                  items:
+                    - { path: namespace, fieldRef: { apiVersion: v1, fieldPath: metadata.namespace } }
         - name: serving-certificate
           secret:
             secretName: {{ .Values.tls.secretName | quote }}
@@ -62,6 +78,4 @@ spec:
   selector:
     {{- include "deletesense.selector" . | nindent 4 }}
   ports:
-    - name: https
-      port: 443
-      targetPort: https
+    - { name: https, port: 443, targetPort: https }
