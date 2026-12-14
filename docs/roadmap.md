@@ -19,7 +19,7 @@ Target: 2027-03-28. Ask what breaks if a Secret, ConfigMap or Service is deleted
 Target: 2027-04-11. The links people forget.
 
 - [x] ServiceAccounts, Roles, bindings and image pull Secrets
-- [ ] Volumes, claims, StorageClasses and PriorityClasses
+- [x] Volumes, claims, StorageClasses and PriorityClasses
 - [ ] Gateway API routes and NetworkPolicy selectors
 - [ ] Custom resources through user-written reference rules
 - [ ] Namespace mode: everything outside a namespace that depends on it
