@@ -33,6 +33,7 @@ The default admission mode is `warn`. Label a namespace `deletesense.ahmershah.d
 known direct `now` or `on-restart` effects. The webhook checks the live Namespace before denying a request. Degraded
 effects, incomplete reads, and dry runs use warnings. Cluster-scoped deletions stay in warn mode.
 The webhook permits garbage collection and namespace cleanup.
+CI checks a 250 ms p95 budget for warning decisions over a graph with 10,000 dependent Pods.
 
 To override a block, set `deletesense.ahmershah.dev/override-reason` on the resource before requesting deletion.
 Use a non-empty reason of up to 1,024 bytes. DeleteSense attaches the reason and the deleting identity to the admission
