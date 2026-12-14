@@ -1,0 +1,30 @@
+deployment:
+  metadata: { name: checkout, namespace: shop }
+  spec:
+    selector: { matchLabels: { app: checkout } }
+    template: &pod
+      metadata: { labels: { app: checkout } }
+      spec:
+        containers:
+          - name: app
+            envFrom:
+              - secretRef: { name: credentials }
+daemon_set:
+  metadata: { name: checkout, namespace: shop }
+  spec:
+    selector: { matchLabels: { app: checkout } }
+    template: *pod
+stateful_set:
+  metadata: { name: checkout, namespace: shop }
+  spec:
+    selector: { matchLabels: { app: checkout } }
+    serviceName: checkout
+    template: *pod
+job:
+  metadata: { name: checkout, namespace: shop }
+  spec: { template: *pod }
+cron_job:
+  metadata: { name: checkout, namespace: shop }
+  spec:
+    schedule: '0 * * * *'
+    jobTemplate: { spec: { template: *pod } }
