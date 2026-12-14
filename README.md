@@ -18,7 +18,7 @@ Secret it mounts, so the most dangerous links are missing from the picture.
 
 ## Status
 
-The Rust engine traces workload references to Secrets and ConfigMaps in environment variables and volumes.
+The Rust engine traces workload references to Secrets and ConfigMaps, Service selectors, and Ingress backends.
 Cluster discovery and enforcement are planned.
 The tasks for each milestone are in [docs/roadmap.md](docs/roadmap.md).
 

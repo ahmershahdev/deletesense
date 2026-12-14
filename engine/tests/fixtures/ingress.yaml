@@ -1,0 +1,17 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: { name: storefront, namespace: shop }
+spec:
+  defaultBackend:
+    service: { name: home, port: { name: http } }
+  rules:
+    - http:
+        paths:
+          - path: /checkout
+            pathType: Prefix
+            backend:
+              service: { name: checkout, port: { number: 80 } }
+          - path: /static
+            pathType: Prefix
+            backend:
+              resource: { apiGroup: storage.example.dev, kind: Bucket, name: static }

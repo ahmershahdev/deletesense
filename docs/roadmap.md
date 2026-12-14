@@ -10,7 +10,7 @@ Target: 2027-03-28. Ask what breaks if a Secret, ConfigMap or Service is deleted
 - [x] Cargo workspace with formatting, clippy, unit tests and CI
 - [x] Graph engine with typed links and effects
 - [x] Extractors for Pods, Deployments, StatefulSets, DaemonSets, Jobs and CronJobs
-- [ ] Service selectors and Ingress backends
+- [x] Service selectors and Ingress backends
 - [ ] `kubectl deletesense secret/name` with table and JSON output and exit codes
 - [ ] A kind test that compares the prediction with what really breaks
 
