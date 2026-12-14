@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod access;
 mod graph;
 pub mod network;
 pub mod workload;

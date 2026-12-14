@@ -65,6 +65,18 @@ fn extracts_each_form_of_secret_and_config_map_reference() {
             "spec.volumes[2].projected.sources[1].configMap.name",
             Effect::OnRestart,
         ),
+        (
+            Kind::Secret,
+            "registry-credentials",
+            "spec.imagePullSecrets[0].name",
+            Effect::OnRestart,
+        ),
+        (
+            Kind::ServiceAccount,
+            "default",
+            "spec.serviceAccountName",
+            Effect::OnRestart,
+        ),
     ];
     assert_eq!(
         actual,
@@ -108,7 +120,7 @@ fn uses_the_controller_identity_and_real_template_field_path() {
             workload::cron_job(&objects.cron_job),
         ),
     ] {
-        assert_eq!(links.len(), 1);
+        assert_eq!(links.len(), 2);
         let link = &links[0];
         assert_eq!(link.from, ResourceId::new(kind, "shop", "checkout"));
         assert_eq!(
