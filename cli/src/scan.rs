@@ -15,7 +15,11 @@ use k8s_openapi::{
     },
     apimachinery::pkg::apis::meta::v1::ObjectMeta,
 };
-use kube::{Api, Client, Resource, api::ListParams, core::NamespaceResourceScope};
+use kube::{
+    Api, Client, Resource,
+    api::{DynamicObject, ListParams},
+    core::{ApiResource, NamespaceResourceScope},
+};
 use serde::de::DeserializeOwned;
 
 use crate::{custom_scan::RuleSet, gateway_scan::GatewayApis};
@@ -26,6 +30,7 @@ pub async fn collect(
     client: &Client,
     target: &ResourceId,
     rules: &RuleSet,
+    custom: Option<&ApiResource>,
 ) -> Result<(DependencyGraph, Vec<String>), Box<dyn std::error::Error>> {
     let mut graph = DependencyGraph::default();
     let mut unknown = Vec::new();
@@ -34,7 +39,14 @@ pub async fn collect(
     } else {
         GatewayApis::default()
     };
-    let target_metadata = if target.kind == Kind::Gateway {
+    let target_metadata = if let Some(resource) = custom {
+        let api = if target.namespace.is_empty() {
+            Api::<DynamicObject>::all_with(client.clone(), resource)
+        } else {
+            Api::namespaced_with(client.clone(), &target.namespace, resource)
+        };
+        metadata(api, &target.name).await
+    } else if target.kind == Kind::Gateway {
         match gateway.gateway(client, &target.namespace) {
             Some(api) => metadata(api, &target.name).await,
             None if !unknown.is_empty() => return Ok((graph, unknown)),
@@ -63,6 +75,9 @@ pub async fn collect(
     };
     if matches!(target.kind, Kind::Gateway | Kind::Service) {
         scans.extend(gateway.references(client, target).await);
+    }
+    if custom.is_some() && !rules.covers(&target.kind) {
+        unknown.push(format!("no reference rules cover {}", target.kind));
     }
     scans.extend(rules.references(client, target).await);
     for (links, issue) in scans {
@@ -181,7 +196,7 @@ async fn scan(client: &Client, target: &ResourceId) -> Vec<Scan> {
             workloads.into_iter().chain([volumes, claims]).collect()
         }
         Kind::PriorityClass => workloads(client, None).await.into(),
-        Kind::Gateway => Vec::new(),
+        Kind::Gateway | Kind::Custom { .. } => Vec::new(),
         _ => unreachable!("the CLI only accepts supported target kinds"),
     }
 }
@@ -391,7 +406,7 @@ mod tests {
         });
         let client = Client::new(service, "shop");
         let target = ResourceId::new(Kind::Pod, "shop", "checkout");
-        let (graph, unknown) = collect(&client, &target, &RuleSet::default())
+        let (graph, unknown) = collect(&client, &target, &RuleSet::default(), None)
             .await
             .unwrap();
         let links = graph.impact(&target);
@@ -421,7 +436,7 @@ mod tests {
         });
         let client = Client::new(service, "shop");
         let target = ResourceId::new(Kind::PriorityClass, "", "high");
-        let (graph, unknown) = collect(&client, &target, &RuleSet::default())
+        let (graph, unknown) = collect(&client, &target, &RuleSet::default(), None)
             .await
             .unwrap();
         assert!(unknown.is_empty());
@@ -463,7 +478,7 @@ mod tests {
         });
         let client = Client::new(service, "shop");
         let target = ResourceId::new(Kind::ClusterRole, "", "system:monitoring");
-        let (graph, unknown) = collect(&client, &target, &RuleSet::default())
+        let (graph, unknown) = collect(&client, &target, &RuleSet::default(), None)
             .await
             .unwrap();
         assert_eq!(
@@ -505,7 +520,7 @@ mod tests {
         });
         let client = Client::new(service, "shop");
         let target = ResourceId::new(Kind::Secret, "shop", "token");
-        let (graph, unknown) = collect(&client, &target, &RuleSet::default())
+        let (graph, unknown) = collect(&client, &target, &RuleSet::default(), None)
             .await
             .unwrap();
         assert!(graph.impact(&target).is_empty());

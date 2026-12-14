@@ -96,6 +96,15 @@ For namespaced targets the rule uses the source namespace by default. Add `names
 from the source for cross-namespace references. Effects are `now`, `on-restart`, and `degraded`.
 The plugin needs `list` access for each matching source kind. Cross-namespace rules need a cluster-wide list.
 
+To preview a custom target, use its case-sensitive kind and API group together.
+
+```sh
+kubectl deletesense Report.reporting.example.dev/sales -n tools --rules references.json
+```
+
+Set `target` to `Report.reporting.example.dev` and `targetScope` to `namespaced` or `cluster` in matching rules.
+The plugin discovers the custom target scope and requests its metadata. Missing rules appear as an unknown result.
+
 ## Stack
 
 Rust (stable), kube-rs, Axum, Tokio, petgraph, clap, Kubewarden policy SDK, WebAssembly, Helm, kind, GitHub Actions.

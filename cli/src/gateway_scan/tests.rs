@@ -78,7 +78,7 @@ async fn service_preview_keeps_local_routes_when_grants_are_forbidden() {
     });
     let client = Client::new(service, "shop");
     let target = ResourceId::new(Kind::Service, "shop", "checkout");
-    let (graph, unknown) = collect(&client, &target, &RuleSet::default())
+    let (graph, unknown) = collect(&client, &target, &RuleSet::default(), None)
         .await
         .unwrap();
     let links = graph.impact(&target);
@@ -111,7 +111,7 @@ async fn service_preview_treats_absent_gateway_versions_as_optional() {
     });
     let client = Client::new(service, "shop");
     let target = ResourceId::new(Kind::Service, "shop", "checkout");
-    let (graph, unknown) = collect(&client, &target, &RuleSet::default())
+    let (graph, unknown) = collect(&client, &target, &RuleSet::default(), None)
         .await
         .unwrap();
     assert!(graph.impact(&target).is_empty());
