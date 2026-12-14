@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: Pod
+metadata: { name: checkout, namespace: shop }
+spec:
+  automountServiceAccountToken: false
+  containers:
+    - name: app
+      resources: { requests: { cpu: 10m, memory: 8Mi, ephemeral-storage: 1Mi }, limits: { memory: 16Mi } }
+      env:
+        - name: LOG_FORMAT
+          valueFrom: { configMapKeyRef: { name: settings, key: format } }
+        - name: AUTH
+          valueFrom: { secretKeyRef: { name: credentials, key: token } }
+  initContainers:
+    - name: bootstrap
+      envFrom:
+        - secretRef: { name: bootstrap }
+  ephemeralContainers:
+    - name: debug
+      envFrom:
+        - configMapRef: { name: debug-options, optional: true }
+  volumes:
+    - { name: tokens, secret: { secretName: mounted-token } }
+    - { name: config, configMap: { name: mounted-settings } }
+    - name: projected
+      projected:
+        sources:
+          - secret: { name: projected-token, optional: true }
+          - configMap: { name: projected-settings }
+          - downwardAPI: {}

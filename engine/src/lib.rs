@@ -5,5 +5,6 @@
 #![forbid(unsafe_code)]
 
 mod graph;
+pub mod workload;
 
 pub use graph::{DependencyGraph, Effect, Kind, Link, ResourceId};
