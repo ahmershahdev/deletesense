@@ -57,6 +57,7 @@ fn known_kind(value: &str) -> Option<Kind> {
         "priorityclass" => Kind::PriorityClass,
         "gateway" => Kind::Gateway,
         "pod" => Kind::Pod,
+        "namespace" | "ns" => Kind::Namespace,
         _ => return None,
     })
 }
@@ -64,7 +65,11 @@ fn known_kind(value: &str) -> Option<Kind> {
 fn cluster_scoped(kind: &Kind) -> bool {
     matches!(
         kind,
-        Kind::ClusterRole | Kind::PersistentVolume | Kind::StorageClass | Kind::PriorityClass
+        Kind::ClusterRole
+            | Kind::PersistentVolume
+            | Kind::StorageClass
+            | Kind::PriorityClass
+            | Kind::Namespace
     )
 }
 
@@ -93,6 +98,8 @@ fn parse_target(value: &str) -> Result<Target, &'static str> {
         {
             return Err("role name must be a printable path segment");
         }
+    } else if kind == Kind::Namespace && (name.len() > 63 || !dns_label(name)) {
+        return Err("namespace name must be a DNS label");
     } else if name.len() > 253 || !name.split('.').all(dns_label) {
         return Err("resource name must be a DNS subdomain");
     }
@@ -197,12 +204,12 @@ async fn run(args: Args) -> Result<u8, Box<dyn std::error::Error>> {
         custom.as_ref().map(|(api, _)| api),
     )
     .await?;
-    Ok(report(
-        &target,
-        &graph.impact(&target),
-        &unknown,
-        args.output,
-    ))
+    let links = if target.kind == Kind::Namespace {
+        graph.namespace_impact(&target.name)
+    } else {
+        graph.impact(&target)
+    };
+    Ok(report(&target, &links, &unknown, args.output))
 }
 
 fn report(target: &ResourceId, links: &[&Link], unknown: &[String], output: Output) -> u8 {
@@ -234,8 +241,13 @@ fn resource_json(resource: &ResourceId) -> Value {
 fn link_json(link: &Link, target: &ResourceId) -> Value {
     json!({
         "from": resource_json(&link.from), "to": resource_json(&link.to), "field": link.field,
-        "effect": link.effect.to_string(), "direct": &link.to == target
+        "effect": link.effect.to_string(), "direct": links_to(link, target)
     })
+}
+
+fn links_to(link: &Link, target: &ResourceId) -> bool {
+    &link.to == target
+        || (target.kind == Kind::Namespace && link.to.belongs_to_namespace(&target.name))
 }
 
 fn print_table(target: &ResourceId, links: &[&Link], unknown: &[String]) {
@@ -249,7 +261,7 @@ fn print_table(target: &ResourceId, links: &[&Link], unknown: &[String]) {
             "RELATION", "EFFECT", "FROM", "TO"
         );
         for link in links {
-            let relation = if &link.to == target {
+            let relation = if links_to(link, target) {
                 "direct"
             } else {
                 "indirect"

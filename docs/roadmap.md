@@ -22,7 +22,7 @@ Target: 2027-04-11. The links people forget.
 - [x] Volumes, claims, StorageClasses and PriorityClasses
 - [x] Gateway API routes and NetworkPolicy selectors
 - [x] Custom resources through user-written reference rules
-- [ ] Namespace mode: everything outside a namespace that depends on it
+- [x] Namespace mode: everything outside a namespace that depends on it
 - [ ] Unknowns listed clearly when permission is missing
 
 ## M3 Admission webhook

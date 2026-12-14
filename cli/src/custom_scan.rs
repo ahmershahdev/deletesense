@@ -128,12 +128,21 @@ impl RuleSet {
         for ((source, scope), rules) in &self.0 {
             let rules: Vec<_> = rules
                 .iter()
-                .filter(|rule| rule.target_kind() == &target.kind)
+                .filter(|rule| {
+                    if target.kind == Kind::Namespace {
+                        *scope == ReadScope::CrossNamespace
+                            || rule.target_kind() == &Kind::Namespace
+                    } else {
+                        rule.target_kind() == &target.kind
+                    }
+                })
                 .collect();
             if rules.is_empty() {
                 continue;
             }
-            if (*scope == ReadScope::ClusterTarget) != target.namespace.is_empty() {
+            if target.kind != Kind::Namespace
+                && (*scope == ReadScope::ClusterTarget) != target.namespace.is_empty()
+            {
                 scans.push((
                     Vec::new(),
                     Some(format!(
