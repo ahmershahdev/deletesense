@@ -18,8 +18,8 @@ Secret it mounts, so the most dangerous links are missing from the picture.
 ## Status
 
 The kubectl plugin previews direct workload, networking, RBAC, storage, and priority references.
-The engine also models workload ServiceAccounts, image pull Secrets, RBAC bindings, and named storage
-and priority references.
+The engine also models workload identities, image pull Secrets, RBAC bindings, named storage and priority
+references, and NetworkPolicy selectors.
 Admission enforcement and packaged releases are planned.
 The tasks for each milestone are in [docs/roadmap.md](docs/roadmap.md).
 

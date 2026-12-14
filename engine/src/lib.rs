@@ -7,6 +7,7 @@
 pub mod access;
 mod graph;
 pub mod network;
+pub mod network_policy;
 pub mod storage;
 pub mod workload;
 

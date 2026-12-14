@@ -1,0 +1,31 @@
+policy:
+  metadata: { name: isolation, namespace: shop }
+  spec:
+    podSelector:
+      matchLabels: { app: api }
+    ingress:
+      - from:
+          - namespaceSelector:
+              matchLabels: { shared: "true" }
+            podSelector:
+              matchExpressions:
+                - { key: role, operator: In, values: [client] }
+                - { key: channel, operator: NotIn, values: [test] }
+    egress:
+      - to:
+          - podSelector:
+              matchExpressions:
+                - { key: cache, operator: Exists }
+                - { key: excluded, operator: DoesNotExist }
+          - ipBlock: { cidr: 192.0.2.0/24 }
+namespaces:
+  - metadata: { name: shop }
+  - metadata: { name: shared, labels: { shared: "true" } }
+  - metadata: { name: other }
+pods:
+  - metadata: { name: api, namespace: shop, labels: { app: api } }
+  - metadata: { name: cache, namespace: shop, labels: { cache: "true" } }
+  - metadata: { name: blocked, namespace: shop, labels: { cache: "true", excluded: "true" } }
+  - metadata: { name: client, namespace: shared, labels: { role: client } }
+  - metadata: { name: wrong-channel, namespace: shared, labels: { role: client, channel: test } }
+  - metadata: { name: wrong-namespace, namespace: other, labels: { role: client, cache: "true" } }
