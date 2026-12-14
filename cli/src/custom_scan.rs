@@ -13,7 +13,7 @@ use kube::{Api, Client, api::DynamicObject, core::ApiResource};
 use serde::Deserialize;
 
 use crate::{
-    cluster_scoped, dns_label, known_kind,
+    cluster_scoped, dns_label, preview_kind,
     scan::{Scan, read},
 };
 
@@ -28,9 +28,24 @@ struct RulesFile {
 struct RuleSpec {
     source: Source,
     target: String,
+    target_scope: Option<TargetScope>,
     name_path: String,
     namespace_path: Option<String>,
     effect: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum TargetScope {
+    Cluster,
+    Namespaced,
+}
+
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+enum ReadScope {
+    ClusterTarget,
+    SameNamespace,
+    CrossNamespace,
 }
 
 #[derive(Deserialize, Eq, Ord, PartialEq, PartialOrd)]
@@ -41,7 +56,7 @@ struct Source {
 }
 
 #[derive(Default)]
-pub(super) struct RuleSet(BTreeMap<(Source, bool), Vec<ReferenceRule>>);
+pub(super) struct RuleSet(BTreeMap<(Source, ReadScope), Vec<ReferenceRule>>);
 
 impl RuleSet {
     pub(super) fn load(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
@@ -65,8 +80,18 @@ impl RuleSet {
                 return Err("invalid rule source API version or kind".into());
             }
             let target =
-                known_kind(&spec.target).ok_or("rule target must be a supported preview kind")?;
-            let namespace = match (cluster_scoped(&target), spec.namespace_path) {
+                preview_kind(&spec.target).ok_or("rule target must be a supported preview kind")?;
+            let cluster = match (&target, spec.target_scope) {
+                (Kind::Custom { .. }, Some(scope)) => matches!(scope, TargetScope::Cluster),
+                (Kind::Custom { .. }, None) => {
+                    return Err("custom rule targets require targetScope".into());
+                }
+                (_, Some(_)) => {
+                    return Err("built-in rule targets determine their own scope".into());
+                }
+                (_, None) => cluster_scoped(&target),
+            };
+            let namespace = match (cluster, spec.namespace_path) {
                 (true, Some(_)) => {
                     return Err("cluster-scoped rule targets cannot use namespacePath".into());
                 }
@@ -80,21 +105,35 @@ impl RuleSet {
                 "degraded" => Effect::Degraded,
                 _ => return Err("rule effect must be now, on-restart, or degraded".into()),
             };
-            let local = matches!(namespace, TargetNamespace::Source);
+            let scope = match &namespace {
+                TargetNamespace::Cluster => ReadScope::ClusterTarget,
+                TargetNamespace::Source => ReadScope::SameNamespace,
+                TargetNamespace::Field(_) => ReadScope::CrossNamespace,
+            };
             let rule = ReferenceRule::new(target, namespace, spec.name_path, effect)?;
-            result.0.entry((spec.source, local)).or_default().push(rule);
+            result.0.entry((spec.source, scope)).or_default().push(rule);
         }
         Ok(result)
     }
 
     pub(super) async fn references(&self, client: &Client, target: &ResourceId) -> Vec<Scan> {
         let mut scans = Vec::new();
-        for ((source, local), rules) in &self.0 {
+        for ((source, scope), rules) in &self.0 {
             let rules: Vec<_> = rules
                 .iter()
                 .filter(|rule| rule.target_kind() == &target.kind)
                 .collect();
             if rules.is_empty() {
+                continue;
+            }
+            if (*scope == ReadScope::ClusterTarget) != target.namespace.is_empty() {
+                scans.push((
+                    Vec::new(),
+                    Some(format!(
+                        "scan {} (configured targetScope differs from discovery)",
+                        target.kind
+                    )),
+                ));
                 continue;
             }
             let Some((group, version)) = source.api_version.split_once('/') else {
@@ -104,14 +143,22 @@ impl RuleSet {
                 group: group.into(),
                 kind: source.kind.clone(),
             };
-            let (resource, namespaced) = match discover(client, source, group, version).await {
-                Ok(result) => result,
+            let (resource, namespaced) = match discover(client, group, version, &source.kind).await
+            {
+                Ok(Some(result)) => result,
+                Ok(None) => {
+                    scans.push((
+                        Vec::new(),
+                        Some(format!("discover {kind} (resource not served)")),
+                    ));
+                    continue;
+                }
                 Err(issue) => {
                     scans.push((Vec::new(), Some(issue)));
                     continue;
                 }
             };
-            if *local && !namespaced {
+            if *scope == ReadScope::SameNamespace && !namespaced {
                 scans.push((
                     Vec::new(),
                     Some(format!(
@@ -120,7 +167,7 @@ impl RuleSet {
                 ));
                 continue;
             }
-            let api = if *local {
+            let api = if *scope == ReadScope::SameNamespace {
                 Api::namespaced_with(client.clone(), &target.namespace, &resource)
             } else {
                 Api::all_with(client.clone(), &resource)
@@ -158,7 +205,7 @@ impl RuleSet {
     }
 }
 
-fn valid_source_kind(kind: &str) -> bool {
+pub(super) fn valid_source_kind(kind: &str) -> bool {
     kind != "Secret"
         && kind.len() <= 63
         && kind.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
@@ -169,35 +216,39 @@ fn valid_source_kind(kind: &str) -> bool {
 
 async fn discover(
     client: &Client,
-    source: &Source,
     group: &str,
     version: &str,
-) -> Result<(ApiResource, bool), String> {
-    let base = format!("discover {}/{}", source.api_version, source.kind);
-    let response = client
-        .list_api_group_resources(&source.api_version)
-        .await
-        .map_err(|error| match error {
-            kube::Error::Api(error) => format!("{base} (HTTP {})", error.code),
-            _ => format!("{base} (request failed)"),
-        })?;
-    let entry = response
+    kind: &str,
+) -> Result<Option<(ApiResource, bool)>, String> {
+    let api_version = format!("{group}/{version}");
+    let response = match client.list_api_group_resources(&api_version).await {
+        Ok(response) => response,
+        Err(kube::Error::Api(error)) if error.code == 404 => return Ok(None),
+        Err(error) => return Err(discovery_issue(&format!("{api_version}/{kind}"), error)),
+    };
+    Ok(response
         .resources
         .into_iter()
-        .find(|entry| {
-            entry.kind == source.kind && entry.name != "secrets" && dns_label(&entry.name)
-        })
-        .ok_or_else(|| format!("{base} (resource not served)"))?;
-    Ok((
-        ApiResource {
-            group: group.into(),
-            version: version.into(),
-            api_version: source.api_version.clone(),
-            kind: entry.kind,
-            plural: entry.name,
-        },
-        entry.namespaced,
-    ))
+        .find(|entry| entry.kind == kind && entry.name != "secrets" && dns_label(&entry.name))
+        .map(|entry| {
+            (
+                ApiResource {
+                    group: group.into(),
+                    version: version.into(),
+                    api_version,
+                    kind: entry.kind,
+                    plural: entry.name,
+                },
+                entry.namespaced,
+            )
+        }))
+}
+
+fn discovery_issue(resource: &str, error: kube::Error) -> String {
+    match error {
+        kube::Error::Api(error) => format!("discover {resource} (HTTP {})", error.code),
+        _ => format!("discover {resource} (request failed)"),
+    }
 }
 
 #[cfg(test)]

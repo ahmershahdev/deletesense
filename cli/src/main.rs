@@ -68,6 +68,18 @@ fn cluster_scoped(kind: &Kind) -> bool {
     )
 }
 
+fn preview_kind(value: &str) -> Option<Kind> {
+    if let Some(kind) = known_kind(value) {
+        return Some(kind);
+    }
+    let (kind, group) = value.split_once('.')?;
+    (custom_scan::valid_source_kind(kind) && group.len() <= 253 && group.split('.').all(dns_label))
+        .then(|| Kind::Custom {
+            group: group.into(),
+            kind: kind.into(),
+        })
+}
+
 fn parse_target(value: &str) -> Result<Target, &'static str> {
     let (kind, name) = value.split_once('/').ok_or("use kind/name")?;
     let kind = known_kind(kind).ok_or(
