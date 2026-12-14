@@ -6,6 +6,9 @@ rules:
 mutating: false
 backgroundAudit: false
 executionMode: kubewarden-wapc
+hostCapabilities:
+  - kubernetes/get_resource
+  - kubernetes/list_resources_by_namespace
 contextAwareResources:
   - apiVersion: v1
     kind: Namespace
