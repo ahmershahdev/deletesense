@@ -50,6 +50,7 @@ and `list` access for the following scans. Restricted reads appear as unknowns.
 | ConfigMap | Workloads in the target namespace |
 | Service | Ingresses and Gateway API ReferenceGrants in the target namespace, plus Gateway API Routes cluster-wide |
 | Gateway | Gateway API Routes cluster-wide |
+| Pod | Services in the target namespace and NetworkPolicies cluster-wide |
 | ServiceAccount | Workloads in the target namespace and RBAC bindings cluster-wide |
 | Role | RoleBindings in the target namespace |
 | ClusterRole | RBAC bindings cluster-wide |
@@ -60,6 +61,7 @@ and `list` access for the following scans. Restricted reads appear as unknowns.
 
 Service and Gateway previews discover the Gateway API resources served by the cluster. A cluster without Gateway API
 can still preview Service references from Ingresses.
+Pod previews also read the Pod namespace metadata to evaluate NetworkPolicy namespace selectors.
 
 | Code | Meaning |
 | --- | --- |

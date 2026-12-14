@@ -1,15 +1,19 @@
-use std::fmt::Debug;
+use std::{fmt::Debug, slice};
 
 use deletesense_engine::{
-    DependencyGraph, Kind, Link, ResourceId, access, network, storage, workload,
+    DependencyGraph, Kind, Link, ResourceId, access, network, network_policy, storage, workload,
 };
-use k8s_openapi::api::{
-    core::v1::{
-        ConfigMap, PersistentVolume, PersistentVolumeClaim, Secret, Service, ServiceAccount,
+use k8s_openapi::{
+    api::{
+        core::v1::{
+            ConfigMap, Namespace, PersistentVolume, PersistentVolumeClaim, Pod, Secret, Service,
+            ServiceAccount,
+        },
+        rbac::v1::{ClusterRole, Role},
+        scheduling::v1::PriorityClass,
+        storage::v1::StorageClass,
     },
-    rbac::v1::{ClusterRole, Role},
-    scheduling::v1::PriorityClass,
-    storage::v1::StorageClass,
+    apimachinery::pkg::apis::meta::v1::ObjectMeta,
 };
 use kube::{Api, Client, Resource, api::ListParams, core::NamespaceResourceScope};
 use serde::de::DeserializeOwned;
@@ -29,25 +33,33 @@ pub async fn collect(
     } else {
         GatewayApis::default()
     };
-    let target_exists = if target.kind == Kind::Gateway {
+    let target_metadata = if target.kind == Kind::Gateway {
         match gateway.gateway(client, &target.namespace) {
-            Some(api) => exists_metadata(api, &target.name).await,
+            Some(api) => metadata(api, &target.name).await,
             None if !unknown.is_empty() => return Ok((graph, unknown)),
             None => return Err("Gateway API is not served by this cluster".into()),
         }
     } else {
-        exists(client, target).await
+        builtin_metadata(client, target).await
     };
-    match target_exists {
-        Ok(true) => {}
-        Ok(false) => return Err(format!("{target} was not found").into()),
+    let target_metadata = match target_metadata {
+        Ok(Some(metadata)) => Some(metadata),
+        Ok(None) => return Err(format!("{target} was not found").into()),
         Err(kube::Error::Api(error)) if matches!(error.code, 401 | 403 | 406) => {
             unknown.push(format!("read target metadata (HTTP {})", error.code));
+            None
         }
         Err(error) => return Err(error.into()),
-    }
+    };
 
-    let mut scans = scan(client, target).await;
+    let mut scans = if target.kind == Kind::Pod {
+        match target_metadata {
+            Some(metadata) => pod_references(client, metadata, &target.namespace).await,
+            None => Vec::new(),
+        }
+    } else {
+        scan(client, target).await
+    };
     if matches!(target.kind, Kind::Gateway | Kind::Service) {
         scans.extend(gateway.references(client, target).await);
     }
@@ -58,6 +70,51 @@ pub async fn collect(
         unknown.extend(issue);
     }
     Ok((graph, unknown))
+}
+
+async fn pod_references(
+    client: &Client,
+    target_metadata: ObjectMeta,
+    namespace: &str,
+) -> Vec<Scan> {
+    let pod = Pod {
+        metadata: target_metadata,
+        ..Pod::default()
+    };
+    let services = read_local(client, namespace, Kind::Service, |service| {
+        network::service(service, slice::from_ref(&pod))
+    });
+    let policies = async {
+        let (namespaces, issue) =
+            match metadata(Api::<Namespace>::all(client.clone()), namespace).await {
+                Ok(Some(metadata)) => (
+                    vec![Namespace {
+                        metadata,
+                        ..Namespace::default()
+                    }],
+                    None,
+                ),
+                Ok(None) => (
+                    Vec::new(),
+                    Some("read Namespace metadata (HTTP 404)".into()),
+                ),
+                Err(kube::Error::Api(error)) => (
+                    Vec::new(),
+                    Some(format!("read Namespace metadata (HTTP {})", error.code)),
+                ),
+                Err(_) => (
+                    Vec::new(),
+                    Some("read Namespace metadata (request failed)".into()),
+                ),
+            };
+        let policies = read(Api::all(client.clone()), Kind::NetworkPolicy, |policy| {
+            network_policy::network_policy(policy, slice::from_ref(&pod), &namespaces)
+        })
+        .await;
+        [policies, (Vec::new(), issue)]
+    };
+    let (services, [policies, namespace]) = tokio::join!(services, policies);
+    vec![services, policies, namespace]
 }
 
 async fn scan(client: &Client, target: &ResourceId) -> Vec<Scan> {
@@ -178,47 +235,52 @@ async fn bindings(client: &Client) -> [Scan; 2] {
     [local, global]
 }
 
-async fn exists(client: &Client, target: &ResourceId) -> Result<bool, kube::Error> {
+async fn builtin_metadata(
+    client: &Client,
+    target: &ResourceId,
+) -> Result<Option<ObjectMeta>, kube::Error> {
     let namespace = &target.namespace;
     let name = target.name.as_str();
     let client = client.clone();
     match target.kind {
-        Kind::Secret => exists_metadata(Api::<Secret>::namespaced(client, namespace), name).await,
-        Kind::ConfigMap => {
-            exists_metadata(Api::<ConfigMap>::namespaced(client, namespace), name).await
-        }
-        Kind::Service => exists_metadata(Api::<Service>::namespaced(client, namespace), name).await,
+        Kind::Secret => metadata(Api::<Secret>::namespaced(client, namespace), name).await,
+        Kind::ConfigMap => metadata(Api::<ConfigMap>::namespaced(client, namespace), name).await,
+        Kind::Service => metadata(Api::<Service>::namespaced(client, namespace), name).await,
+        Kind::Pod => metadata(Api::<Pod>::namespaced(client, namespace), name).await,
         Kind::ServiceAccount => {
-            exists_metadata(Api::<ServiceAccount>::namespaced(client, namespace), name).await
+            metadata(Api::<ServiceAccount>::namespaced(client, namespace), name).await
         }
-        Kind::Role => exists_metadata(Api::<Role>::namespaced(client, namespace), name).await,
-        Kind::ClusterRole => exists_metadata(Api::<ClusterRole>::all(client), name).await,
+        Kind::Role => metadata(Api::<Role>::namespaced(client, namespace), name).await,
+        Kind::ClusterRole => metadata(Api::<ClusterRole>::all(client), name).await,
         Kind::PersistentVolumeClaim => {
-            exists_metadata(
+            metadata(
                 Api::<PersistentVolumeClaim>::namespaced(client, namespace),
                 name,
             )
             .await
         }
-        Kind::PersistentVolume => exists_metadata(Api::<PersistentVolume>::all(client), name).await,
-        Kind::StorageClass => exists_metadata(Api::<StorageClass>::all(client), name).await,
-        Kind::PriorityClass => exists_metadata(Api::<PriorityClass>::all(client), name).await,
+        Kind::PersistentVolume => metadata(Api::<PersistentVolume>::all(client), name).await,
+        Kind::StorageClass => metadata(Api::<StorageClass>::all(client), name).await,
+        Kind::PriorityClass => metadata(Api::<PriorityClass>::all(client), name).await,
         _ => unreachable!("the CLI only accepts supported target kinds"),
     }
 }
 
-async fn exists_metadata<K>(api: Api<K>, name: &str) -> Result<bool, kube::Error>
+async fn metadata<K>(api: Api<K>, name: &str) -> Result<Option<ObjectMeta>, kube::Error>
 where
     K: Clone + Debug + DeserializeOwned,
 {
-    Ok(api.get_metadata_opt(name).await?.is_some())
+    Ok(api
+        .get_metadata_opt(name)
+        .await?
+        .map(|object| object.metadata))
 }
 
 async fn read_local<K>(
     client: &Client,
     namespace: &str,
     kind: Kind,
-    extract: fn(&K) -> Vec<Link>,
+    extract: impl Fn(&K) -> Vec<Link>,
 ) -> (Vec<Link>, Option<String>)
 where
     K: Clone
@@ -274,6 +336,66 @@ mod tests {
     use kube::client::Body;
 
     use super::*;
+
+    #[tokio::test]
+    async fn pod_preview_keeps_same_namespace_links_when_namespace_labels_are_denied() {
+        let service = tower::service_fn(|request: Request<Body>| async move {
+            let (code, value) = match request.uri().path() {
+                "/api/v1/namespaces/shop/pods/checkout" => {
+                    assert_eq!(
+                        request.headers()["accept"],
+                        "application/json;as=PartialObjectMetadata;g=meta.k8s.io;v=v1"
+                    );
+                    (
+                        200,
+                        serde_json::json!({ "metadata": { "name": "checkout", "namespace": "shop",
+                        "labels": { "app": "checkout" } } }),
+                    )
+                }
+                "/api/v1/namespaces/shop" => (
+                    403,
+                    serde_json::json!({
+                        "status": "Failure", "message": "forbidden", "reason": "Forbidden", "code": 403
+                    }),
+                ),
+                "/api/v1/namespaces/shop/services" => (
+                    200,
+                    serde_json::json!({
+                        "metadata": {}, "items": [{ "metadata": { "name": "public", "namespace": "shop" },
+                            "spec": { "selector": { "app": "checkout" } } }]
+                    }),
+                ),
+                "/apis/networking.k8s.io/v1/networkpolicies" => (
+                    200,
+                    serde_json::json!({
+                        "metadata": {}, "items": [
+                            { "metadata": { "name": "allow", "namespace": "shop" },
+                                "spec": { "podSelector": { "matchLabels": { "app": "checkout" } } } },
+                            { "metadata": { "name": "cross", "namespace": "payments" },
+                                "spec": { "podSelector": {}, "ingress": [{ "from": [{
+                                    "namespaceSelector": { "matchLabels": { "team": "storefront" } }
+                                }] }] } }
+                        ]
+                    }),
+                ),
+                path => panic!("unexpected URL {path}"),
+            };
+            Ok::<_, Infallible>(
+                Response::builder()
+                    .status(code)
+                    .body(Body::from(value.to_string().into_bytes()))
+                    .unwrap(),
+            )
+        });
+        let client = Client::new(service, "shop");
+        let target = ResourceId::new(Kind::Pod, "shop", "checkout");
+        let (graph, unknown) = collect(&client, &target).await.unwrap();
+        let links = graph.impact(&target);
+        assert_eq!(links.len(), 2);
+        assert!(links.iter().any(|link| link.from.kind == Kind::Service));
+        assert!(links.iter().any(|link| link.from.name == "allow"));
+        assert_eq!(unknown, ["read Namespace metadata (HTTP 403)"]);
+    }
 
     #[tokio::test]
     async fn priority_class_preview_finds_workloads_outside_the_current_namespace() {
