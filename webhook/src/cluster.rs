@@ -231,6 +231,7 @@ async fn publish(
                 let graph = build_graph(records);
                 publisher.send_replace(Some(Arc::new(Snapshot {
                     graph, synchronized: discovery_complete && sources.values().all(Source::synchronized), block_namespaces,
+                    published_at: std::time::Instant::now(),
                 })));
                 dirty = false;
             }

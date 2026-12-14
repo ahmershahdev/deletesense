@@ -34,7 +34,7 @@ Target: 2027-04-25. Catch the delete before it happens.
 - [x] Override annotation that records who and why
 - [x] Safe paths for the garbage collector, namespace deletion and dry runs
 - [x] Latency budget with a load test on 10,000 objects
-- [ ] Metrics for warnings, blocks, overrides and graph age
+- [x] Metrics for warnings, blocks, overrides and graph age
 
 ## M4 Kubewarden policy
 
