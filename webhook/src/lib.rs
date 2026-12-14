@@ -13,7 +13,7 @@ use axum::{
     routing::{get, post},
 };
 use deletesense_engine::{DependencyGraph, Effect, Kind, ResourceId};
-use k8s_openapi::{api::core::v1::Namespace, apimachinery::pkg::apis::meta::v1::ObjectMeta};
+use k8s_openapi::api::core::v1::Namespace;
 use kube::{Api, Client};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
@@ -163,6 +163,7 @@ async fn validate(
             }
             if snapshot.synchronized
                 && request.may_block()
+                && target.kind != Kind::Namespace
                 && !target.namespace.is_empty()
                 && snapshot.block_namespaces.contains(&target.namespace)
                 && links.iter().any(|link| {
@@ -273,9 +274,15 @@ impl DeleteRequest {
     }
 }
 
-fn block_mode(metadata: &ObjectMeta) -> bool {
-    metadata.deletion_timestamp.is_none()
-        && metadata
+fn block_mode(namespace: &Namespace) -> bool {
+    namespace.metadata.deletion_timestamp.is_none()
+        && namespace
+            .status
+            .as_ref()
+            .and_then(|status| status.phase.as_deref())
+            == Some("Active")
+        && namespace
+            .metadata
             .labels
             .as_ref()
             .and_then(|labels| labels.get(MODE_LABEL))
@@ -284,9 +291,9 @@ fn block_mode(metadata: &ObjectMeta) -> bool {
 
 async fn current_namespace_mode(client: Option<&Client>, namespace: &str) -> Option<bool> {
     let api = Api::<Namespace>::all(client?.clone());
-    let result = tokio::time::timeout(Duration::from_millis(200), api.get_metadata_opt(namespace))
+    let result = tokio::time::timeout(Duration::from_millis(200), api.get_opt(namespace))
         .await
         .ok()?
         .ok()?;
-    Some(result.is_some_and(|namespace| block_mode(&namespace.metadata)))
+    Some(result.as_ref().is_some_and(block_mode))
 }

@@ -32,7 +32,7 @@ Target: 2027-04-25. Catch the delete before it happens.
 - [x] Axum webhook with a watched in-memory graph
 - [x] Warn mode by default and block mode by namespace label
 - [x] Override annotation that records who and why
-- [ ] Safe paths for the garbage collector, namespace deletion and dry runs
+- [x] Safe paths for the garbage collector, namespace deletion and dry runs
 - [ ] Latency budget with a load test on 10,000 objects
 - [ ] Metrics for warnings, blocks, overrides and graph age
 
