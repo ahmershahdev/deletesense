@@ -21,12 +21,10 @@ Use an existing Kubewarden installation with a PolicyServer that can read the ty
 workload, ServiceAccount and Ingress kinds used by the policy. These reads resolve references and check for namespace
 termination. The policy never reads Secret objects.
 
-Copy the `registry://` digest reference from a successful `policy-publish` job in
-[DeleteSense CI](https://github.com/ahmershahdev/deletesense/actions/workflows/ci.yml). Use it in place of
-`POLICY_DIGEST_REFERENCE` below. A digest keeps verification and deployment on the same artifact.
+The signed v1.0.0 module below is pinned by digest to keep verification and deployment on the same artifact.
 
 ```sh
-module='POLICY_DIGEST_REFERENCE'
+module='registry://ghcr.io/ahmershahdev/deletesense-policy@sha256:fb72bee5bcc59cc62621decd05d872b69a9b979b59045225ca737f2b41e9a7d5'
 cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity 'https://github.com/ahmershahdev/deletesense/.github/workflows/ci.yml@refs/heads/main' \
   "${module#registry://}"

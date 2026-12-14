@@ -1,0 +1,19 @@
+version: 1.0.0
+name: deletesense
+displayName: DeleteSense
+category: security
+createdAt: "2026-12-14T19:20:30Z"
+description: Protect Kubernetes Secret, ConfigMap and Service deletions with direct references.
+logoURL: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/site/public/assets/mark.svg
+digest: sha256:fb72bee5bcc59cc62621decd05d872b69a9b979b59045225ca737f2b41e9a7d5
+license: Apache-2.0
+homeURL: https://github.com/ahmershahdev/deletesense
+containersImages:
+  - name: policy
+    image: ghcr.io/ahmershahdev/deletesense-policy:sha-f9455496a59dbbf7bd6bac0c4712406849ed75b7
+annotations:
+  kubewarden/mutation: "false"
+  kubewarden/resources: "Secret,ConfigMap,Service"
+install: |
+  Follow the [admission guide](https://github.com/ahmershahdev/deletesense/blob/main/docs/admission.md#start-kubewarden-in-monitor-mode)
+  to verify the signed policy and start in monitor mode.

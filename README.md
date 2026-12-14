@@ -60,6 +60,7 @@ The [reference guide](docs/references.md) lists supported Kubernetes fields, eff
 The [release workflow](.github/workflows/release.yml) packages the plugin for Linux, macOS and Windows.
 Each [GitHub release](https://github.com/ahmershahdev/deletesense/releases) provides `SHA256SUMS` and
 Sigstore bundles for the archives and checksum list.
+The [release guide](docs/distribution.md) describes signature verification and package locations.
 
 If you have [Krew](https://krew.sigs.k8s.io/docs/user-guide/setup/install/), run this from the repository checkout.
 
