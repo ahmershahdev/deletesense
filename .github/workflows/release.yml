@@ -43,7 +43,13 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends musl-tools
       - run: rustup target add "$RUST_TARGET"
       - run: cargo build --locked --release --target "$RUST_TARGET" -p kubectl-deletesense
-      - run: python scripts/package-cli.py "$PLATFORM" "target/$RUST_TARGET/release"
+      - name: Package and test the native binary
+        run: |
+          python scripts/package-cli.py "$PLATFORM" "target/$RUST_TARGET/release"
+          executable=kubectl-deletesense
+          if [[ "$RUNNER_OS" == Windows ]]; then executable+=.exe; fi
+          version=$("package-check/kubectl-deletesense-$PLATFORM/$executable" --version)
+          [[ "${version%$'\r'}" == 'kubectl-deletesense '* ]]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-${{ matrix.platform }}

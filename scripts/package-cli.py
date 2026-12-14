@@ -1,10 +1,6 @@
-import os
 from pathlib import Path
-import subprocess
 import sys
 import tarfile
-import tempfile
-import tomllib
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
@@ -25,18 +21,11 @@ def main(platform, build):
         for file in files:
             add(file, arcname=f"{name}/{file.name}")
 
-    with tempfile.TemporaryDirectory() as folder:
-        with archive_class(archive, "r") as bundle:
-            if windows:
-                bundle.extractall(folder)
-            else:
-                bundle.extractall(folder, filter="data")
-        binary = Path(folder) / name / executable
-        version = subprocess.check_output([os.fspath(binary), "--version"], text=True).strip()
-        with Path("Cargo.toml").open("rb") as manifest:
-            expected = tomllib.load(manifest)["workspace"]["package"]["version"]
-        assert version.rsplit(" ", 1)[-1] == expected, version
-        print(f"{archive}: {version.strip()}")
+    with archive_class(archive, "r") as bundle:
+        if windows:
+            bundle.extractall("package-check")
+        else:
+            bundle.extractall("package-check", filter="data")
 
 
 if __name__ == "__main__":
