@@ -1,0 +1,34 @@
+pod:
+  metadata: { name: storefront, namespace: shop }
+  spec:
+    containers: [{ name: storefront }]
+    priorityClassName: storefront
+    volumes:
+      - name: content
+        persistentVolumeClaim: { claimName: catalog }
+      - name: scratch
+        ephemeral:
+          volumeClaimTemplate:
+            spec: { storageClassName: fast }
+      - name: inline
+        csi:
+          driver: storage.example.dev
+          nodePublishSecretRef: { name: mount-token }
+stateful_set:
+  metadata: { name: store, namespace: shop }
+  spec:
+    selector: { matchLabels: { app: store } }
+    template:
+      spec: { containers: [{ name: store }] }
+    serviceName: store
+    volumeClaimTemplates:
+      - metadata: { name: data }
+        spec: { storageClassName: fast }
+claim:
+  metadata: { name: catalog, namespace: shop }
+  spec: { storageClassName: fast, volumeName: volume-01 }
+volume:
+  metadata: { name: volume-01 }
+  spec:
+    storageClassName: fast
+    claimRef: { kind: PersistentVolumeClaim, name: catalog, namespace: shop }

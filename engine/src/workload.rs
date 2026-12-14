@@ -7,7 +7,7 @@ use k8s_openapi::{
     apimachinery::pkg::apis::meta::v1::ObjectMeta,
 };
 
-use crate::{Effect, Kind, Link, ResourceId};
+use crate::{Effect, Kind, Link, ResourceId, storage};
 
 pub fn pod(object: &Pod) -> Vec<Link> {
     pod_spec(Kind::Pod, &object.metadata, object.spec.as_ref(), "spec")
@@ -23,8 +23,35 @@ macro_rules! pod_template {
 }
 
 pod_template!(deployment, Deployment);
-pod_template!(stateful_set, StatefulSet);
 pod_template!(daemon_set, DaemonSet);
+
+pub fn stateful_set(object: &StatefulSet) -> Vec<Link> {
+    let spec = object.spec.template.spec.as_ref();
+    let mut links = pod_spec(
+        Kind::StatefulSet,
+        &object.metadata,
+        spec,
+        "spec.template.spec",
+    );
+    if let Some(from) = resource_id(Kind::StatefulSet, &object.metadata) {
+        for (index, template) in object
+            .spec
+            .volume_claim_templates
+            .iter()
+            .flatten()
+            .enumerate()
+        {
+            if let Some(spec) = &template.spec {
+                links.extend(storage::class_link(
+                    &from,
+                    spec.storage_class_name.as_deref(),
+                    format!("spec.volumeClaimTemplates[{index}].spec.storageClassName"),
+                ));
+            }
+        }
+    }
+    links
+}
 
 pub fn job(object: &Job) -> Vec<Link> {
     let spec = object
@@ -85,7 +112,22 @@ fn pod_spec(kind: Kind, metadata: &ObjectMeta, spec: Option<&PodSpec>, path: &st
         );
     }
     for (index, item) in spec.volumes.iter().flatten().enumerate() {
-        refs.volume(item, &format!("{path}.volumes[{index}]"));
+        let field = format!("{path}.volumes[{index}]");
+        refs.volume(item, &field);
+        refs.links
+            .extend(storage::pod_volume(&refs.from, item, &field));
+    }
+    if let Some(name) = spec
+        .priority_class_name
+        .as_deref()
+        .filter(|name| !name.is_empty())
+    {
+        refs.links.push(Link {
+            from: refs.from.clone(),
+            to: ResourceId::new(Kind::PriorityClass, "", name),
+            field: format!("{path}.priorityClassName"),
+            effect: Effect::OnRestart,
+        });
     }
     for (index, item) in spec.image_pull_secrets.iter().flatten().enumerate() {
         refs.add(
