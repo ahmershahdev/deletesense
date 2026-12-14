@@ -50,7 +50,7 @@ Target: 2027-05-09. The same protection for clusters that already run Kubewarden
 
 Target: 2027-05-23. Installable in one command on every platform.
 
-- [ ] Linux, macOS and Windows binaries with checksums and signatures
+- [x] Linux, macOS and Windows binaries with checksums and signatures
 - [ ] Krew manifest in this repository with an install test
 - [ ] Helm chart with a values schema and certificate options
 - [ ] Docs: every supported link, its effect and an example

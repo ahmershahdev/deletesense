@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 #[derive(Parser)]
 #[command(
     bin_name = "kubectl deletesense",
-    about = "Preview Kubernetes resource deletion impact"
+    about = "Preview Kubernetes resource deletion impact",
+    version
 )]
 struct Args {
     #[arg(value_name = "KIND/NAME", value_parser = parse_target)]

@@ -56,6 +56,10 @@ The tasks for each milestone are in [docs/roadmap.md](docs/roadmap.md).
 
 ## Preview a deletion
 
+The [release workflow](.github/workflows/release.yml) packages the plugin for Linux, macOS and Windows.
+Each [GitHub release](https://github.com/ahmershahdev/deletesense/releases) provides `SHA256SUMS` and
+Sigstore bundles for the archives and checksum list.
+
 Build from this checkout with `cargo install --path cli --locked`. Put Cargo’s binary directory on your PATH.
 
 ```sh
