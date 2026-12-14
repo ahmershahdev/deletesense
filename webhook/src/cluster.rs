@@ -163,3 +163,78 @@ async fn publish(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        convert::Infallible,
+        sync::atomic::{AtomicUsize, Ordering},
+    };
+
+    use axum::http::{Request, Response};
+    use kube::client::Body;
+
+    use super::*;
+
+    #[test]
+    fn relists_replace_the_previous_snapshot_atomically() {
+        let old = ("shop".into(), "old".into());
+        let new = ("shop".into(), "new".into());
+        let mut store = Source::default();
+        store.update(Change::Begin);
+        store.update(Change::Load(old.clone(), Vec::new()));
+        assert!(!store.synchronized());
+        assert!(store.active.is_empty());
+        store.update(Change::Finish);
+        assert!(store.synchronized());
+        store.update(Change::Begin);
+        store.update(Change::Load(new.clone(), Vec::new()));
+        assert!(!store.synchronized());
+        assert!(store.active.contains_key(&old));
+        assert!(!store.active.contains_key(&new));
+        store.update(Change::Finish);
+        assert!(store.synchronized());
+        assert!(!store.active.contains_key(&old));
+        assert!(store.active.contains_key(&new));
+        store.update(Change::Unavailable);
+        assert!(!store.synchronized());
+        store.update(Change::Remove(new));
+        assert!(store.synchronized());
+        assert!(store.active.is_empty());
+    }
+
+    #[tokio::test]
+    async fn workload_watchers_do_not_request_secrets() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let service = {
+            let count = count.clone();
+            tower::service_fn(move |request: Request<Body>| {
+                assert_eq!(request.method(), "GET");
+                assert!(!request.uri().path().contains("/secrets"));
+                count.fetch_add(1, Ordering::Relaxed);
+                async move {
+                    Ok::<_, Infallible>(Response::builder().status(403).body(Body::from(
+                        b"{\"kind\":\"Status\",\"status\":\"Failure\",\"code\":403,\"reason\":\"Forbidden\",\"message\":\"denied\"}".to_vec()
+                    )).unwrap())
+                }
+            })
+        };
+        let mut reader = watch(Client::new(service, "default"));
+        time::timeout(Duration::from_secs(2), async {
+            loop {
+                reader.changed().await.unwrap();
+                if count.load(Ordering::Relaxed) >= 6 {
+                    break;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert!(
+            reader
+                .borrow()
+                .as_ref()
+                .is_some_and(|snapshot| !snapshot.synchronized)
+        );
+    }
+}
