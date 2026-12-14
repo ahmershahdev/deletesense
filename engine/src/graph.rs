@@ -11,6 +11,8 @@ use petgraph::{
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Kind {
+    ClusterRole,
+    ClusterRoleBinding,
     ConfigMap,
     CronJob,
     DaemonSet,
@@ -18,8 +20,11 @@ pub enum Kind {
     Ingress,
     Job,
     Pod,
+    Role,
+    RoleBinding,
     Secret,
     Service,
+    ServiceAccount,
     StatefulSet,
 }
 
@@ -48,7 +53,10 @@ impl ResourceId {
 
 impl fmt::Display for ResourceId {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}/{}/{}", self.namespace, self.kind, self.name)
+        if !self.namespace.is_empty() {
+            write!(formatter, "{}/", self.namespace)?;
+        }
+        write!(formatter, "{}/{}", self.kind, self.name)
     }
 }
 

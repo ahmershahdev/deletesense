@@ -87,6 +87,20 @@ fn pod_spec(kind: Kind, metadata: &ObjectMeta, spec: Option<&PodSpec>, path: &st
     for (index, item) in spec.volumes.iter().flatten().enumerate() {
         refs.volume(item, &format!("{path}.volumes[{index}]"));
     }
+    for (index, item) in spec.image_pull_secrets.iter().flatten().enumerate() {
+        refs.add(
+            Kind::Secret,
+            &item.name,
+            None,
+            format!("{path}.imagePullSecrets[{index}].name"),
+        );
+    }
+    let (name, field) = match (&spec.service_account_name, &spec.service_account) {
+        (Some(name), _) if !name.is_empty() => (name.as_str(), "serviceAccountName"),
+        (_, Some(name)) if !name.is_empty() => (name.as_str(), "serviceAccount"),
+        _ => ("default", "serviceAccountName"),
+    };
+    refs.add(Kind::ServiceAccount, name, None, format!("{path}.{field}"));
     refs.links
 }
 

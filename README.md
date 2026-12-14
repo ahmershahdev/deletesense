@@ -10,7 +10,7 @@ Secret it mounts, so the most dangerous links are missing from the picture.
 
 ## What makes it different
 
-- Follows workload environment and volume references, Service selectors, and Ingress backends
+- Follows workload environment, volume, and image pull references, Service selectors, and Ingress backends
 - Answers one question, "what breaks if I delete this?", and explains each answer with the exact field
 - Separates what breaks now from what breaks at the next restart
 - Requests Secret metadata using Kubernetes content negotiation
@@ -18,6 +18,7 @@ Secret it mounts, so the most dangerous links are missing from the picture.
 ## Status
 
 The kubectl plugin previews direct references to a Secret, ConfigMap, or Service in one namespace.
+The engine also models workload ServiceAccounts, their image pull Secrets, and RBAC binding references.
 Admission enforcement and packaged releases are planned.
 The tasks for each milestone are in [docs/roadmap.md](docs/roadmap.md).
 

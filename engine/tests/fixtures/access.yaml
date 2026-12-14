@@ -1,0 +1,17 @@
+account:
+  metadata: { name: builder, namespace: shop }
+  automountServiceAccountToken: false
+  imagePullSecrets:
+    - name: registry
+local:
+  metadata: { name: readers, namespace: shop }
+  roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: reader }
+  subjects:
+    - { kind: ServiceAccount, name: builder }
+    - { kind: ServiceAccount, name: auditor, namespace: tools }
+    - { apiGroup: rbac.authorization.k8s.io, kind: Group, name: reviewers }
+global:
+  metadata: { name: observers }
+  roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: observer }
+  subjects:
+    - { kind: ServiceAccount, name: auditor, namespace: tools }

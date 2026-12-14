@@ -3,6 +3,8 @@ kind: Pod
 metadata: { name: checkout, namespace: shop }
 spec:
   automountServiceAccountToken: false
+  imagePullSecrets:
+    - name: registry-credentials
   containers:
     - name: app
       resources: { requests: { cpu: 10m, memory: 8Mi, ephemeral-storage: 1Mi }, limits: { memory: 16Mi } }
