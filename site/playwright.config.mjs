@@ -5,6 +5,7 @@ const external = process.env.DELETESENSE_TEST_URL;
 
 export default defineConfig({
   testDir: './tests',
+  testMatch: '**/*.spec.mjs',
   use: {
     baseURL: external ?? local,
     trace: 'retain-on-failure',
