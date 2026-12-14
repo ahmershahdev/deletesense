@@ -1,6 +1,10 @@
 #![forbid(unsafe_code)]
 
-use std::{collections::BTreeSet, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use axum::{
     Json, Router,
@@ -52,6 +56,23 @@ struct DeleteRequest {
     sub_resource: Option<String>,
     dry_run: Option<bool>,
     user_info: Option<UserInfo>,
+    old_object: Option<OldObject>,
+}
+
+#[derive(Deserialize)]
+struct OldObject {
+    metadata: Option<OverrideMetadata>,
+}
+
+#[derive(Deserialize)]
+struct OverrideMetadata {
+    annotations: Option<OverrideAnnotation>,
+}
+
+#[derive(Deserialize)]
+struct OverrideAnnotation {
+    #[serde(rename = "deletesense.ahmershah.dev/override-reason")]
+    reason: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -75,6 +96,7 @@ struct Decision {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct AdmissionResponse {
     uid: String,
     allowed: bool,
@@ -82,6 +104,8 @@ struct AdmissionResponse {
     status: Option<Rejection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     warnings: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    audit_annotations: BTreeMap<&'static str, String>,
 }
 
 #[derive(Serialize)]
@@ -123,6 +147,7 @@ async fn validate(
     }
     let request = review.request;
     let mut allowed = true;
+    let mut audit_annotations = BTreeMap::new();
     let warnings = if let Some(target) = request.target() {
         let snapshot = state.graph.borrow().clone();
         let mut warnings = Vec::new();
@@ -145,7 +170,16 @@ async fn validate(
                 })
             {
                 match current_namespace_mode(state.client.as_ref(), &target.namespace).await {
-                    Some(block) => allowed = !block,
+                    Some(true) => {
+                        if let Some((user, reason)) = request.override_details() {
+                            audit_annotations.insert("override-user", user.into());
+                            audit_annotations.insert("override-reason", reason.into());
+                            warnings.push("DeleteSense accepted the deletion override for this request.".into());
+                        } else {
+                            allowed = false;
+                        }
+                    }
+                    Some(false) => {}
                     None => warnings.push("DeleteSense could not verify the namespace deletion mode. Deletion enforcement was skipped.".into()),
                 }
             }
@@ -168,11 +202,26 @@ async fn validate(
                 message: "DeleteSense blocked this deletion because dependent resources can fail.",
             }),
             warnings,
+            audit_annotations,
         },
     }))
 }
 
 impl DeleteRequest {
+    fn override_details(&self) -> Option<(&str, &str)> {
+        let user = self.user_info.as_ref()?.username.as_str();
+        let annotation = self
+            .old_object
+            .as_ref()?
+            .metadata
+            .as_ref()?
+            .annotations
+            .as_ref()?;
+        let reason = annotation.reason.as_deref()?.trim();
+        (!reason.is_empty() && reason.len() <= 1024 && !reason.chars().any(char::is_control))
+            .then_some((user, reason))
+    }
+
     fn may_block(&self) -> bool {
         !self.dry_run.unwrap_or_default()
             && self.user_info.as_ref().is_some_and(|user| {

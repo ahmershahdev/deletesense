@@ -137,3 +137,39 @@ async fn incomplete_reads_and_controller_deletions_fail_open() {
         true
     );
 }
+
+#[tokio::test]
+async fn valid_override_is_audited_without_copying_other_object_fields() {
+    let mut request = deletion("operator", false);
+    request["oldObject"] = json!({
+        "metadata": {"annotations": {
+            "deletesense.ahmershah.dev/override-reason": "Replace the fixture token",
+            "kubectl.kubernetes.io/last-applied-configuration": "unrelated-fixture-value"
+        }},
+        "data": {"token":"fixture-secret-contents"}
+    });
+    let decision = decide(
+        true,
+        true,
+        Effect::OnRestart,
+        namespace("block"),
+        request.clone(),
+    )
+    .await;
+    assert_eq!(decision["allowed"], true);
+    assert_eq!(
+        decision["auditAnnotations"],
+        json!({
+            "override-user": "operator", "override-reason": "Replace the fixture token"
+        })
+    );
+    let output = decision.to_string();
+    assert!(!output.contains("fixture-secret-contents"));
+    assert!(!output.contains("unrelated-fixture-value"));
+
+    request["oldObject"]["metadata"]["annotations"]["deletesense.ahmershah.dev/override-reason"] =
+        json!("  ");
+    let decision = decide(true, true, Effect::OnRestart, namespace("block"), request).await;
+    assert_eq!(decision["allowed"], false);
+    assert!(decision["auditAnnotations"].is_null());
+}
