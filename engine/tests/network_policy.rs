@@ -38,9 +38,10 @@ fn resolves_policy_pod_and_namespace_selectors_with_their_field_paths() {
             "spec.egress[0].to[0].podSelector",
         ),
     ] {
+        let target = ResourceId::new(kind, namespace, name);
         assert!(links.iter().any(|link| link.from
             == ResourceId::new(Kind::NetworkPolicy, "shop", "isolation")
-            && link.to == ResourceId::new(kind, namespace, name)
+            && link.to == target
             && link.field == field
             && link.effect == Effect::Degraded));
     }

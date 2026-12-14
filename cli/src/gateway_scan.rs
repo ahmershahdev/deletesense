@@ -90,12 +90,12 @@ impl GatewayApis {
                 })
             })
             .collect();
-        for (&kind, resource) in &self.routes {
+        for (kind, resource) in &self.routes {
             let api = Api::all_with(client.clone(), resource);
             scans.push(
                 read(api, kind, |object: &DynamicObject| {
                     object.data.get("spec").map_or_else(Vec::new, |spec| {
-                        gateway::route(kind, &object.metadata, spec, &grants)
+                        gateway::route(kind.clone(), &object.metadata, spec, &grants)
                     })
                 })
                 .await,
