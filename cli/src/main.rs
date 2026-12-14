@@ -36,9 +36,8 @@ struct Target {
     name: String,
 }
 
-fn parse_target(value: &str) -> Result<Target, &'static str> {
-    let (kind, name) = value.split_once('/').ok_or("use kind/name")?;
-    let kind = match kind {
+fn known_kind(value: &str) -> Option<Kind> {
+    Some(match value {
         "secret" => Kind::Secret,
         "configmap" => Kind::ConfigMap,
         "service" => Kind::Service,
@@ -51,12 +50,22 @@ fn parse_target(value: &str) -> Result<Target, &'static str> {
         "priorityclass" => Kind::PriorityClass,
         "gateway" => Kind::Gateway,
         "pod" => Kind::Pod,
-        _ => {
-            return Err(
-                "supported kinds include secret, configmap, service, serviceaccount, role, clusterrole, pv, pvc, storageclass, priorityclass, gateway, and pod",
-            );
-        }
-    };
+        _ => return None,
+    })
+}
+
+fn cluster_scoped(kind: &Kind) -> bool {
+    matches!(
+        kind,
+        Kind::ClusterRole | Kind::PersistentVolume | Kind::StorageClass | Kind::PriorityClass
+    )
+}
+
+fn parse_target(value: &str) -> Result<Target, &'static str> {
+    let (kind, name) = value.split_once('/').ok_or("use kind/name")?;
+    let kind = known_kind(kind).ok_or(
+        "supported kinds include secret, configmap, service, serviceaccount, role, clusterrole, pv, pvc, storageclass, priorityclass, gateway, and pod",
+    )?;
     if matches!(kind, Kind::Role | Kind::ClusterRole) {
         if matches!(name, "" | "." | "..")
             || name
@@ -113,10 +122,7 @@ async fn run(args: Args) -> Result<u8, Box<dyn std::error::Error>> {
         }
         None => Config::infer().await?,
     };
-    let namespace = if matches!(
-        args.resource.kind,
-        Kind::ClusterRole | Kind::PersistentVolume | Kind::StorageClass | Kind::PriorityClass
-    ) {
+    let namespace = if cluster_scoped(&args.resource.kind) {
         if args.namespace.is_some() {
             return Err(format!("{} targets are cluster-scoped", args.resource.kind).into());
         }
