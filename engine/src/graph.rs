@@ -17,6 +17,9 @@ pub enum Kind {
     CronJob,
     DaemonSet,
     Deployment,
+    Gateway,
+    GrpcRoute,
+    HttpRoute,
     Ingress,
     Job,
     Namespace,
@@ -32,11 +35,21 @@ pub enum Kind {
     ServiceAccount,
     StatefulSet,
     StorageClass,
+    TcpRoute,
+    TlsRoute,
+    UdpRoute,
 }
 
 impl fmt::Display for Kind {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{self:?}")
+        match self {
+            Self::GrpcRoute => formatter.write_str("GRPCRoute"),
+            Self::HttpRoute => formatter.write_str("HTTPRoute"),
+            Self::TcpRoute => formatter.write_str("TCPRoute"),
+            Self::TlsRoute => formatter.write_str("TLSRoute"),
+            Self::UdpRoute => formatter.write_str("UDPRoute"),
+            _ => write!(formatter, "{self:?}"),
+        }
     }
 }
 
