@@ -5,8 +5,7 @@ change that is not on the roadmap, open an issue first.
 
 1. Branch from `main` with a name such as `feat/short-name` or `fix/short-name`.
 2. Make one coherent change and add tests for it.
-3. Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test --workspace`. These commands
-   work once the M1 skeleton is merged.
+3. Run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
 4. Run `bash scripts/check-pr.sh origin/main` to check the size and commit rules.
 5. Open a pull request and fill in the template. It is squash merged when the checks pass and all threads are resolved.
 
