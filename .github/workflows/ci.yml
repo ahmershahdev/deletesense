@@ -40,7 +40,8 @@ jobs:
       - run: bash scripts/install-kwctl.sh "$RUNNER_TEMP/kwctl-bin"
       - name: Test the annotated Wasm policy
         run: |
-          KWCTL="$RUNNER_TEMP/kwctl-bin/kwctl" python3 tests/e2e/kubewarden.py \
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" -- \
+            env KWCTL="$RUNNER_TEMP/kwctl-bin/kwctl" python3 tests/e2e/kubewarden.py \
             target/wasm32-wasip1/release/deletesense_policy.wasm target/deletesense-policy.wasm
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
