@@ -30,6 +30,9 @@ fn traces_incoming_references_with_their_individual_effects() {
     }
 
     assert_eq!(graph.impact(&direct.to), vec![&upstream, &direct]);
+    let impact = graph.impact_summary(&direct.to);
+    assert_eq!(impact.count, 2);
+    assert!(!impact.disruptive_direct_reference);
     assert!(
         graph
             .impact(&ResourceId::new(Kind::Pod, "other", "shared"))
@@ -56,4 +59,7 @@ fn preserves_each_field_once_when_references_form_a_cycle() {
     }
 
     assert_eq!(graph.impact(&root.to), vec![&root, &second]);
+    let impact = graph.impact_summary(&root.to);
+    assert_eq!(impact.count, 2);
+    assert!(impact.disruptive_direct_reference);
 }

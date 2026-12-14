@@ -1,12 +1,9 @@
-use std::{
-    collections::{HashMap, HashSet},
-    fmt,
-};
+use std::{collections::HashMap, fmt};
 
 use petgraph::{
     Direction::Incoming,
     graph::{DiGraph, NodeIndex},
-    visit::EdgeRef,
+    visit::{EdgeRef, VisitMap, Visitable},
 };
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -116,6 +113,12 @@ pub struct DependencyGraph {
     links: DiGraph<(), Link>,
 }
 
+#[derive(Default, Debug, Eq, PartialEq)]
+pub struct ImpactSummary {
+    pub count: usize,
+    pub disruptive_direct_reference: bool,
+}
+
 impl DependencyGraph {
     pub fn add_link(&mut self, link: Link) {
         let from = self.node(&link.from);
@@ -141,38 +144,56 @@ impl DependencyGraph {
     /// Each effect applies to its own link. The walk does not infer that every transitive
     /// dependent experiences the same effect as a direct dependent.
     pub fn impact(&self, target: &ResourceId) -> Vec<&Link> {
+        let mut impact = Vec::new();
+        self.visit_impact(target, |link| impact.push(link));
+        impact.sort_unstable();
+        impact
+    }
+
+    pub fn impact_summary(&self, target: &ResourceId) -> ImpactSummary {
+        let mut summary = ImpactSummary::default();
+        self.visit_impact(target, |link| {
+            summary.count += 1;
+            summary.disruptive_direct_reference |=
+                link.to == *target && matches!(link.effect, Effect::Now | Effect::OnRestart);
+        });
+        summary
+    }
+
+    fn visit_impact<'a>(&'a self, target: &ResourceId, mut visit: impl FnMut(&'a Link)) {
         let Some(&root) = self.indices.get(target) else {
-            return Vec::new();
+            return;
         };
         let mut pending = vec![root];
-        let mut visited = HashSet::from([root]);
-        let mut impact = Vec::new();
+        let mut visited = self.links.visit_map();
+        visited.visit(root);
         while let Some(node) = pending.pop() {
             for edge in self.links.edges_directed(node, Incoming) {
                 let source = edge.source();
                 if source == root {
                     continue;
                 }
-                impact.push(edge.weight());
-                if visited.insert(source) {
+                visit(edge.weight());
+                if visited.visit(source) {
                     pending.push(source);
                 }
             }
         }
+    }
+
+    pub fn namespace_impact(&self, namespace: &str) -> Vec<&Link> {
+        let mut impact: Vec<_> = self.namespace_references(namespace).collect();
         impact.sort_unstable();
         impact
     }
 
-    pub fn namespace_impact(&self, namespace: &str) -> Vec<&Link> {
-        let mut impact: Vec<_> = self
-            .links
-            .edge_weights()
-            .filter(|link| {
-                link.to.belongs_to_namespace(namespace)
-                    && !link.from.belongs_to_namespace(namespace)
-            })
-            .collect();
-        impact.sort_unstable();
-        impact
+    pub fn namespace_impact_count(&self, namespace: &str) -> usize {
+        self.namespace_references(namespace).count()
+    }
+
+    fn namespace_references<'a>(&'a self, namespace: &str) -> impl Iterator<Item = &'a Link> {
+        self.links.edge_weights().filter(move |link| {
+            link.to.belongs_to_namespace(namespace) && !link.from.belongs_to_namespace(namespace)
+        })
     }
 }

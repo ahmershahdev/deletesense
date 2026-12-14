@@ -13,4 +13,4 @@ pub mod network_policy;
 pub mod storage;
 pub mod workload;
 
-pub use graph::{DependencyGraph, Effect, Kind, Link, ResourceId};
+pub use graph::{DependencyGraph, Effect, ImpactSummary, Kind, Link, ResourceId};
