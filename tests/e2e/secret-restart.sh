@@ -22,7 +22,7 @@ original="$(kubectl get pods -l app=checkout -o jsonpath='{.items[0].metadata.na
 
 status=0
 "$binary" secret/checkout-settings --output json > "$scratch/report.json" || status=$?
-test "$status" = 1
+[[ "$status" -eq 1 ]]
 jq -e '
   .unknown == [] and
   any(.links[]; .effect == "on-restart" and .from.kind == "Deployment" and
