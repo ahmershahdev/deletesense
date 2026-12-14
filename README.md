@@ -39,6 +39,7 @@ Scrape `/metrics` for Prometheus counters for warning, block, and override decis
 The Kubewarden policy builds for `wasm32-wasip1`. It checks direct workload and ServiceAccount references to Secrets,
 workload references to ConfigMaps, and Ingress backends that reference Services. Required context reads are listed in
 [policy/metadata.yaml](policy/metadata.yaml). The webhook follows transitive dependencies in its watched graph.
+See the [admission guide](docs/admission.md) for coverage, signed policy verification and how to enable enforcement.
 
 To override a block, set `deletesense.ahmershah.dev/override-reason` on the resource before requesting deletion.
 Use a non-empty reason of up to 1,024 bytes. DeleteSense attaches the reason and the deleting identity to the admission
