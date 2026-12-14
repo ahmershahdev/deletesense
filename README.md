@@ -10,16 +10,15 @@ Secret it mounts, so the most dangerous links are missing from the picture.
 
 ## What makes it different
 
-- Follows references, not only owners: mounts, environment, selectors, Ingress backends, RBAC subjects and more
+- Follows workload environment and volume references, Service selectors, and Ingress backends
 - Answers one question, "what breaks if I delete this?", and explains each answer with the exact field
 - Separates what breaks now from what breaks at the next restart
-- The same engine runs in the command line and the admission webhook, so both give the same answer
-- Never reads Secret values; it only needs names and references
+- Requests Secret metadata using Kubernetes content negotiation
 
 ## Status
 
-The Rust engine traces workload references to Secrets and ConfigMaps, Service selectors, and Ingress backends.
-Cluster discovery and enforcement are planned.
+The kubectl plugin previews direct references to a Secret, ConfigMap, or Service in one namespace.
+Admission enforcement and packaged releases are planned.
 The tasks for each milestone are in [docs/roadmap.md](docs/roadmap.md).
 
 | Milestone | Target | Result |
@@ -29,6 +28,26 @@ The tasks for each milestone are in [docs/roadmap.md](docs/roadmap.md).
 | M3 Admission webhook | 2027-04-25 | Catch the delete before it happens. |
 | M4 Kubewarden policy | 2027-05-09 | The same protection for clusters that already run Kubewarden. |
 | M5 Packaging and v1.0.0 | 2027-05-23 | Installable in one command on every platform. |
+
+## Preview a deletion
+
+Build from this checkout with `cargo install --path cli --locked`. Put Cargo’s binary directory on your PATH.
+
+```sh
+kubectl deletesense secret/checkout-token -n shop
+kubectl deletesense service/checkout -n shop --output json
+```
+
+The plugin reads the current kubeconfig context unless you specify `--context`. It needs `get` access to the
+target metadata and `list` access to the workload kinds for Secrets and ConfigMaps, or to Ingresses for Services.
+Restricted reads appear as unknowns. Results cover the supported fields in the inspected namespace.
+
+| Code | Meaning |
+| --- | --- |
+| 0 | No supported references found and all required reads succeeded |
+| 1 | At least one reference found and all required reads succeeded |
+| 2 | One or more required reads were incomplete |
+| 3 | Invalid usage, missing target, or another operational error |
 
 ## Stack
 
