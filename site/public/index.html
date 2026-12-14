@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141218">
+  <meta name="description" content="Explore how DeleteSense traces Kubernetes references and shows what a resource deletion could break.">
+  <title>DeleteSense — Kubernetes deletion previews</title>
+  <link rel="canonical" href="https://deletesense.ahmershah.dev/">
+  <link rel="icon" type="image/svg+xml" href="/assets/mark.svg">
+  <link rel="stylesheet" href="/assets/site.css">
+  <script src="/assets/demo.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="bar">
+    <div class="wrap top">
+      <a class="brand" href="/" aria-label="DeleteSense home">
+        <img src="/assets/mark.svg" alt="" width="33" height="33"> DeleteSense
+      </a>
+      <nav aria-label="Primary">
+        <a href="#impact">Impact demo</a>
+        <a href="https://github.com/ahmershahdev/deletesense">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="headline">
+      <div class="intro">
+        <p class="eyebrow"><span aria-hidden="true"></span>Kubernetes deletion previews</p>
+        <h1 id="headline">Know what breaks <em>before you delete.</em></h1>
+        <p>See which Kubernetes workloads rely on a resource, where they reference it, and when deleting it would take effect.</p>
+        <a class="cta" href="#impact">Explore a sample cluster <span aria-hidden="true">↘</span></a>
+      </div>
+      <section id="impact" class="console" aria-labelledby="console-title">
+        <header class="console-top">
+          <h2 id="console-title">Impact preview</h2>
+          <span class="cluster"><i aria-hidden="true"></i>Sample cluster</span>
+        </header>
+        <fieldset id="scenarios" hidden>
+          <legend class="sr-only">Resource to inspect</legend>
+          <label><input type="radio" name="resource" value="secret" checked><span>Secret</span></label>
+          <label><input type="radio" name="resource" value="config"><span>ConfigMap</span></label>
+          <label><input type="radio" name="resource" value="service"><span>Service</span></label>
+        </fieldset>
+        <div id="result" aria-live="polite">
+          <div class="graph" aria-label="Resource references">
+            <svg class="wires" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <path class="trace" d="M32 50H45Q50 50 50 44V26Q50 20 56 20H59M32 50H59M32 50H45Q50 50 50 56V74Q50 80 56 80H59"/>
+              <path class="pulse" d="M32 50H59"/>
+            </svg>
+            <div class="node target"><small id="target-kind">Secret</small><strong id="target-name">checkout-token</strong></div>
+            <ul id="nodes" class="nodes">
+              <li class="node"><small>Deployment</small><strong>checkout-api</strong></li>
+              <li class="node"><small>CronJob</small><strong>receipt-sync</strong></li>
+              <li class="node"><small>Deployment</small><strong>worker</strong></li>
+            </ul>
+          </div>
+          <div class="report">
+            <div><span class="effect" id="effect" data-impact="restart">On restart</span><strong id="count">3 references</strong></div>
+            <p id="explanation">New pods that need this Secret can fail to start.</p>
+            <details>
+              <summary>View reference fields</summary>
+              <ul id="fields">
+                <li><strong>checkout-api</strong><code>spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.name</code></li>
+                <li><strong>receipt-sync</strong><code>spec.jobTemplate.spec.template.spec.volumes[0].secret.secretName</code></li>
+                <li><strong>worker</strong><code>spec.template.spec.containers[0].envFrom[0].secretRef.name</code></li>
+              </ul>
+            </details>
+          </div>
+        </div>
+      </section>
+    </section>
+    <section class="evidence" aria-labelledby="signals">
+      <div>
+        <p class="eyebrow"><span aria-hidden="true"></span>Reading the result</p>
+        <h2 id="signals">The timing matters.</h2>
+      </div>
+      <dl>
+        <div><dt><i class="dot now"></i>Now</dt><dd>Existing traffic can lose its backend as soon as the resource is deleted.</dd></div>
+        <div><dt><i class="dot restart"></i>On restart</dt><dd>A workload can keep running until a new pod tries to load a missing reference.</dd></div>
+        <div><dt><i class="dot degraded"></i>Degraded</dt><dd>A workload can continue with reduced functionality when an optional dependency disappears.</dd></div>
+      </dl>
+    </section>
+    <section class="project" aria-labelledby="status">
+      <div>
+        <p class="eyebrow"><span aria-hidden="true"></span>Open source</p>
+        <h2 id="status">Follow the project.</h2>
+        <p>The public demo uses sample references. Follow development of the Kubernetes plugin and admission controls on GitHub.</p>
+      </div>
+      <a class="link" href="https://github.com/ahmershahdev/deletesense/blob/main/docs/roadmap.md">View the roadmap <span aria-hidden="true">↗</span></a>
+    </section>
+  </main>
+  <footer class="wrap footer">
+    <a class="brand" href="/"><img src="/assets/mark.svg" alt="" width="25" height="25"> DeleteSense</a>
+    <span>Apache-2.0 licensed</span>
+  </footer>
+</body>
+</html>
