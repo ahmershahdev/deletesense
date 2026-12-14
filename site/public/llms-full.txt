@@ -1,0 +1,33 @@
+# DeleteSense
+
+DeleteSense is an open-source Kubernetes deletion impact project.
+The public website uses a fictional cluster and performs no cluster operations.
+See https://github.com/ahmershahdev/deletesense for current implementation and release status.
+
+## Sample cluster
+
+- Secret checkout-token: checkout-api, receipt-sync, and worker depend on the Secret.
+  Replacement pods may fail to start if they require it. The example effect is on restart.
+- ConfigMap display-options: storefront reads an optional configuration source.
+  New pods may run with application defaults. The example effect is degraded.
+- Service checkout: the storefront Ingress routes traffic to this Service.
+  This backend becomes unavailable when the Service is deleted. The example effect is now.
+
+## Reading a deletion preview
+
+Each reference identifies its source resource, target resource, field path, and expected effect.
+Field paths such as spec.rules[0].http.paths[0].backend.service.name identify where to find a reference in a manifest.
+
+- Now: deletion directly affects an existing connection or route.
+- On restart: a future pod start, replacement, or scheduled workload can fail.
+- Degraded: a workload may continue with a missing optional dependency.
+
+Missing read permission leaves unknowns in any real-cluster preview. An empty result is only meaningful within
+the resources and reference types the tool could inspect. A preview also reflects a point in time.
+
+## Links
+
+- Impact demo: https://deletesense.ahmershah.dev/
+- Guide: https://deletesense.ahmershah.dev/guide/
+- Roadmap: https://github.com/ahmershahdev/deletesense/blob/main/docs/roadmap.md
+- License: Apache-2.0

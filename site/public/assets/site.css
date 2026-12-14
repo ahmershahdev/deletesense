@@ -127,6 +127,14 @@ dd { margin-top: 6px; color: var(--muted); font-size: .86rem; }
 .link { font-weight: 650; font-size: .92rem; }
 .footer { justify-content: space-between; gap: 12px; padding-block: 21px; border-top: 1px solid var(--border); color: var(--muted); font-size: .78rem; }
 .footer .brand { color: var(--ink); font-size: .87rem; }
+.guide { max-width: 850px; padding-block: clamp(35px, 6vw, 85px); }
+.crumb ol { display: flex; align-items: center; gap: 10px; margin: 0; padding: 0; list-style: none; color: var(--muted); }
+.crumb li + li::before { content: "/"; margin-right: 10px; color: var(--accent); }
+.guide .lede { max-width: 58ch; color: var(--muted); font-size: 1.15rem; }
+.guide section { margin-top: 35px; padding-top: 25px; border-top: 1px solid var(--border); }
+.guide section > :not(h2) { margin-top: 10px; color: var(--muted); }
+.guide dl { display: grid; gap: 17px; }
+.guide code { overflow-wrap: anywhere; color: var(--accent); }
 @media (max-width: 830px) {
   .hero { grid-template-columns: 1fr; align-items: start; }
   h1 { font-size: clamp(3.1rem, 9vw, 5rem); }
@@ -134,7 +142,7 @@ dd { margin-top: 6px; color: var(--muted); font-size: .86rem; }
 }
 @media (max-width: 480px) {
   .top { min-height: 64px; }
-  .top nav { gap: 13px; font-size: .75rem; }
+  .top nav { flex-wrap: wrap; justify-content: end; gap: 3px 11px; font-size: .75rem; }
   .brand { gap: 7px; font-size: .99rem; }
   .evidence dl, .project { grid-template-columns: 1fr; }
   .hero { padding-block: 42px; }

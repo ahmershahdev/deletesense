@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#141218">
+  <meta name="description" content="Read a Kubernetes deletion preview. Learn what each impact means and find the exact reference in your manifest.">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Reading a deletion preview — DeleteSense">
+  <meta property="og:description" content="Understand how Kubernetes resource references can break now, on restart, or degrade a workload.">
+  <meta property="og:url" content="https://deletesense.ahmershah.dev/guide/">
+  <title>Reading a deletion preview — DeleteSense</title>
+  <link rel="canonical" href="https://deletesense.ahmershah.dev/guide/">
+  <link rel="icon" type="image/svg+xml" href="/assets/mark.svg">
+  <link rel="stylesheet" href="/assets/site.css">
+  <script type="application/ld+json" nonce="__CSP_NONCE__">
+    {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[
+      {"@type":"ListItem","position":1,"name":"DeleteSense","item":"https://deletesense.ahmershah.dev/"},
+      {"@type":"ListItem","position":2,"name":"Guide","item":"https://deletesense.ahmershah.dev/guide/"}
+    ]}
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="bar">
+    <div class="wrap top">
+      <a class="brand" href="/" aria-label="DeleteSense home">
+        <img src="/assets/mark.svg" alt="" width="33" height="33"> DeleteSense
+      </a>
+      <nav aria-label="Primary">
+        <a href="/#impact">Impact demo</a>
+        <a href="/guide/" aria-current="page">Guide</a>
+        <a href="https://github.com/ahmershahdev/deletesense">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="wrap guide">
+    <nav aria-label="Breadcrumb" class="crumb">
+      <ol><li><a href="/">DeleteSense</a></li><li aria-current="page">Guide</li></ol>
+    </nav>
+    <article>
+      <h1>Reading a deletion preview.</h1>
+      <p class="lede">Start with the resource you’re thinking of deleting. Each reference tells you what depends on it, which field points to it, and when you could see an impact.</p>
+      <section>
+        <h2>Interpret the timing</h2>
+        <dl>
+          <div><dt><i class="dot now"></i>Now</dt><dd>Removing the backing Service of an Ingress can interrupt existing traffic.</dd></div>
+          <div><dt><i class="dot restart"></i>On restart</dt><dd>A Deployment that needs a Secret can keep running while replacement pods fail to start.</dd></div>
+          <div><dt><i class="dot degraded"></i>Degraded</dt><dd>New pods missing an optional ConfigMap can start with default behavior.</dd></div>
+        </dl>
+      </section>
+      <section>
+        <h2>Find the reference</h2>
+        <p>Expand the reference fields in the sample cluster. The field path identifies the part of the manifest to review. For example, <code>spec.rules[0].http.paths[0].backend.service.name</code> points to the Service selected by the first HTTP path of the first Ingress rule.</p>
+      </section>
+      <section>
+        <h2>Check coverage before acting</h2>
+        <p>The website illustrates three sample deletions. On a real cluster, a preview reflects the resources and reference types that a tool could inspect at that moment. Missing read permissions or later cluster changes can make a preview incomplete.</p>
+      </section>
+      <a class="cta" href="/#impact">Open the impact demo <span aria-hidden="true">↗</span></a>
+    </article>
+  </main>
+  <footer class="wrap footer">
+    <a class="brand" href="/"><img src="/assets/mark.svg" alt="" width="25" height="25"> DeleteSense</a>
+    <span>Apache-2.0 licensed</span>
+  </footer>
+</body>
+</html>

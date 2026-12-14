@@ -1,0 +1,10 @@
+# DeleteSense
+
+> DeleteSense is an open-source Kubernetes deletion impact project. The website has an interactive demo using a fictional cluster.
+
+## Documentation
+
+- [Impact demo](https://deletesense.ahmershah.dev/): Example consequences of removing a Secret, ConfigMap, or Service.
+- [Reading a deletion preview](https://deletesense.ahmershah.dev/guide/): Impact timing, reference fields, and coverage.
+- [Full text](https://deletesense.ahmershah.dev/llms-full.txt): The demo examples and guide in one file.
+- [Project source and status](https://github.com/ahmershahdev/deletesense): Source, license, development status, and roadmap.
