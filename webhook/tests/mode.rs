@@ -68,6 +68,7 @@ async fn decide(
         graph,
         synchronized,
         block_namespaces,
+        published_at: std::time::Instant::now(),
     })));
     let body = json!({ "apiVersion": "admission.k8s.io/v1", "kind": "AdmissionReview", "request": request });
     let response = deletesense_webhook::router(reader, Some(client))

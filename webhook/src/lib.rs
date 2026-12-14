@@ -3,13 +3,14 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use axum::{
     Json, Router,
     extract::State,
-    http::StatusCode,
+    http::{StatusCode, header::CONTENT_TYPE},
+    response::IntoResponse,
     routing::{get, post},
 };
 use deletesense_engine::{DependencyGraph, Effect, Kind, ResourceId};
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
 pub mod cluster;
+mod metrics;
 
 const ADMISSION_API: &str = "admission.k8s.io/v1";
 const MODE_LABEL: &str = "deletesense.ahmershah.dev/mode";
@@ -27,6 +29,7 @@ pub struct Snapshot {
     pub graph: DependencyGraph,
     pub synchronized: bool,
     pub block_namespaces: BTreeSet<String>,
+    pub published_at: Instant,
 }
 
 pub type GraphReader = watch::Receiver<Option<Arc<Snapshot>>>;
@@ -35,6 +38,7 @@ pub type GraphReader = watch::Receiver<Option<Arc<Snapshot>>>;
 struct AdmissionState {
     graph: GraphReader,
     client: Option<Client>,
+    metrics: Arc<metrics::Metrics>,
 }
 
 #[derive(Deserialize)]
@@ -118,8 +122,25 @@ pub fn router(graph: GraphReader, client: Option<Client>) -> Router {
     Router::new()
         .route("/livez", get(|| async { StatusCode::NO_CONTENT }))
         .route("/readyz", get(readiness))
+        .route("/metrics", get(collect_metrics))
         .route("/validate", post(validate))
-        .with_state(AdmissionState { graph, client })
+        .with_state(AdmissionState {
+            graph,
+            client,
+            metrics: Arc::new(metrics::Metrics::default()),
+        })
+}
+
+async fn collect_metrics(State(state): State<AdmissionState>) -> impl IntoResponse {
+    let age = state
+        .graph
+        .borrow()
+        .as_ref()
+        .map(|snapshot| snapshot.published_at.elapsed().as_secs_f64());
+    (
+        [(CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")],
+        state.metrics.render(age),
+    )
 }
 
 async fn readiness(State(state): State<AdmissionState>) -> StatusCode {
@@ -192,6 +213,9 @@ async fn validate(
     } else {
         None
     };
+    state
+        .metrics
+        .record(warnings.is_some(), !allowed, !audit_annotations.is_empty());
     Ok(Json(Decision {
         api_version: ADMISSION_API,
         kind: "AdmissionReview",

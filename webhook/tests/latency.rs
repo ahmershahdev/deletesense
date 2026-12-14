@@ -31,6 +31,7 @@ async fn warns_within_the_latency_budget_for_ten_thousand_objects() {
         graph,
         synchronized: true,
         block_namespaces: Default::default(),
+        published_at: Instant::now(),
     })));
     let app = deletesense_webhook::router(reader, None);
     let mut samples = Vec::with_capacity(80);
