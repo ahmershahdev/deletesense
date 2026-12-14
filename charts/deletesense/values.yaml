@@ -2,7 +2,7 @@ replicaCount: 1
 image:
   repository: ghcr.io/ahmershahdev/deletesense-webhook
   tag: ""
-  digest: ""
+  digest: sha256:849ecae92c64163bb62d6931a825d5d0226d933c098a7e11433f088f634bbddd
 tls:
   mode: secret
   secretName: deletesense-tls
