@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141218">
-  <meta name="description" content="Read a Kubernetes deletion preview. Learn what each impact means and find the exact reference in your manifest.">
+  <meta name="theme-color" content="#f6f7fc">
+  <meta name="description" content="Install the DeleteSense kubectl plugin and read a Kubernetes deletion preview in your own cluster.">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="Reading a deletion preview — DeleteSense">
+  <meta property="og:title" content="Install and use DeleteSense">
   <meta property="og:description" content="Understand how Kubernetes resource references can break now, on restart, or degrade a workload.">
   <meta property="og:url" content="https://deletesense.ahmershah.dev/guide/">
-  <title>Reading a deletion preview — DeleteSense</title>
+  <title>Install and use DeleteSense</title>
   <link rel="canonical" href="https://deletesense.ahmershah.dev/guide/">
   <link rel="icon" type="image/svg+xml" href="/assets/mark.svg">
   <link rel="stylesheet" href="/assets/site.css">
@@ -28,7 +28,6 @@
         <img src="/assets/mark.svg" alt="" width="33" height="33"> DeleteSense
       </a>
       <nav aria-label="Primary">
-        <a href="/#impact">Impact demo</a>
         <a href="/guide/" aria-current="page">Guide</a>
         <a href="https://github.com/ahmershahdev/deletesense">GitHub <span aria-hidden="true">↗</span></a>
       </nav>
@@ -39,8 +38,16 @@
       <ol><li><a href="/">DeleteSense</a></li><li aria-current="page">Guide</li></ol>
     </nav>
     <article>
-      <h1>Reading a deletion preview.</h1>
+      <h1>Use DeleteSense</h1>
       <p class="lede">Start with the resource you’re thinking of deleting. Each reference tells you what depends on it, which field points to it, and when you could see an impact.</p>
+      <section id="install">
+        <h2>Install the kubectl plugin</h2>
+        <p>With <a href="https://krew.sigs.k8s.io/docs/user-guide/setup/install/">Krew</a> installed, run the first two commands. Then replace the example resource and namespace with yours to preview a deletion.</p>
+        <pre><code>kubectl krew index add deletesense https://github.com/ahmershahdev/deletesense.git
+kubectl krew install deletesense/deletesense
+kubectl deletesense secret/checkout-token -n shop</code></pre>
+        <p><a href="https://github.com/ahmershahdev/deletesense/releases/latest">Download a signed release</a> for a manual install.</p>
+      </section>
       <section>
         <h2>Interpret the timing</h2>
         <dl>
@@ -57,7 +64,7 @@
         <h2>Check coverage before acting</h2>
         <p>The website illustrates three sample deletions. On a real cluster, a preview reflects the resources and reference types that a tool could inspect at that moment. Missing read permissions or later cluster changes can make a preview incomplete.</p>
       </section>
-      <a class="cta" href="/#impact">Open the impact demo <span aria-hidden="true">↗</span></a>
+      <a class="cta" href="/#impact">Try the impact preview <span aria-hidden="true">→</span></a>
     </article>
   </main>
   <footer class="wrap footer">
