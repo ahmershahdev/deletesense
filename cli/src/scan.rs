@@ -14,7 +14,9 @@ use k8s_openapi::api::{
 use kube::{Api, Client, Resource, api::ListParams, core::NamespaceResourceScope};
 use serde::de::DeserializeOwned;
 
-type Scan = (Vec<Link>, Option<String>);
+use crate::gateway_scan::GatewayApis;
+
+pub(super) type Scan<T = Link> = (Vec<T>, Option<String>);
 
 pub async fn collect(
     client: &Client,
@@ -22,7 +24,21 @@ pub async fn collect(
 ) -> Result<(DependencyGraph, Vec<String>), Box<dyn std::error::Error>> {
     let mut graph = DependencyGraph::default();
     let mut unknown = Vec::new();
-    match exists(client, target).await {
+    let gateway = if matches!(target.kind, Kind::Gateway | Kind::Service) {
+        GatewayApis::discover(client, &mut unknown).await
+    } else {
+        GatewayApis::default()
+    };
+    let target_exists = if target.kind == Kind::Gateway {
+        match gateway.gateway(client, &target.namespace) {
+            Some(api) => exists_metadata(api, &target.name).await,
+            None if !unknown.is_empty() => return Ok((graph, unknown)),
+            None => return Err("Gateway API is not served by this cluster".into()),
+        }
+    } else {
+        exists(client, target).await
+    };
+    match target_exists {
         Ok(true) => {}
         Ok(false) => return Err(format!("{target} was not found").into()),
         Err(kube::Error::Api(error)) if matches!(error.code, 401 | 403 | 406) => {
@@ -31,7 +47,11 @@ pub async fn collect(
         Err(error) => return Err(error.into()),
     }
 
-    for (links, issue) in scan(client, target).await {
+    let mut scans = scan(client, target).await;
+    if matches!(target.kind, Kind::Gateway | Kind::Service) {
+        scans.extend(gateway.references(client, target).await);
+    }
+    for (links, issue) in scans {
         for link in links.into_iter().filter(|link| &link.to == target) {
             graph.add_link(link);
         }
@@ -102,6 +122,7 @@ async fn scan(client: &Client, target: &ResourceId) -> Vec<Scan> {
             workloads.into_iter().chain([volumes, claims]).collect()
         }
         Kind::PriorityClass => workloads(client, None).await.into(),
+        Kind::Gateway => Vec::new(),
         _ => unreachable!("the CLI only accepts supported target kinds"),
     }
 }
@@ -218,7 +239,11 @@ where
     }
 }
 
-async fn read<K>(api: Api<K>, kind: Kind, extract: fn(&K) -> Vec<Link>) -> Scan
+pub(super) async fn read<K, T>(
+    api: Api<K>,
+    kind: impl std::fmt::Display,
+    extract: impl Fn(&K) -> Vec<T>,
+) -> Scan<T>
 where
     K: Clone + Debug + DeserializeOwned,
 {
@@ -227,7 +252,7 @@ where
     loop {
         match api.list(&params).await {
             Ok(page) => {
-                links.extend(page.items.iter().flat_map(extract));
+                links.extend(page.items.iter().flat_map(&extract));
                 let Some(token) = page.metadata.continue_.filter(|value| !value.is_empty()) else {
                     return (links, None);
                 };

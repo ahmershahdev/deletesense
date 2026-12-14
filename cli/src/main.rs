@@ -1,3 +1,4 @@
+mod gateway_scan;
 mod scan;
 
 use std::process::ExitCode;
@@ -48,9 +49,10 @@ fn parse_target(value: &str) -> Result<Target, &'static str> {
         "persistentvolumeclaim" | "pvc" => Kind::PersistentVolumeClaim,
         "storageclass" => Kind::StorageClass,
         "priorityclass" => Kind::PriorityClass,
+        "gateway" => Kind::Gateway,
         _ => {
             return Err(
-                "supported kinds include secret, configmap, service, serviceaccount, role, clusterrole, pv, pvc, storageclass, and priorityclass",
+                "supported kinds include secret, configmap, service, serviceaccount, role, clusterrole, pv, pvc, storageclass, priorityclass, and gateway",
             );
         }
     };
