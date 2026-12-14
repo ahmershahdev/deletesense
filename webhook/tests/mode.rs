@@ -1,4 +1,11 @@
-use std::{collections::BTreeSet, convert::Infallible, sync::Arc};
+use std::{
+    collections::BTreeSet,
+    convert::Infallible,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 use axum::{
     body::{Body, to_bytes},
@@ -18,12 +25,12 @@ async fn decide(
     live: Option<(u16, Value)>,
     request: Value,
 ) -> Value {
+    let reads = Arc::new(AtomicUsize::new(0));
+    let counted = reads.clone();
+    let expected_reads = usize::from(live.is_some());
     let service = tower::service_fn(move |request: Request<KubeBody>| {
         assert_eq!(request.uri().path(), "/api/v1/namespaces/shop");
-        assert_eq!(
-            request.headers()["accept"],
-            "application/json;as=PartialObjectMetadata;g=meta.k8s.io;v=v1"
-        );
+        counted.fetch_add(1, Ordering::Relaxed);
         let (status, body) = live
             .clone()
             .expect("this delete must not read live namespace metadata");
@@ -75,6 +82,7 @@ async fn decide(
     let result: Value =
         serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
     assert_eq!(result["response"]["uid"], "fixture");
+    assert_eq!(reads.load(Ordering::Relaxed), expected_reads);
     result["response"].clone()
 }
 
@@ -86,7 +94,7 @@ fn deletion(username: &str, dry_run: bool) -> Value {
 fn namespace(mode: &str) -> Option<(u16, Value)> {
     Some((
         200,
-        json!({"metadata": {"name": "shop", "labels": {"deletesense.ahmershah.dev/mode": mode}}}),
+        json!({"metadata": {"name": "shop", "labels": {"deletesense.ahmershah.dev/mode": mode}}, "status": {"phase": "Active"}}),
     ))
 }
 
@@ -172,4 +180,40 @@ async fn valid_override_is_audited_without_copying_other_object_fields() {
     let decision = decide(true, true, Effect::OnRestart, namespace("block"), request).await;
     assert_eq!(decision["allowed"], false);
     assert!(decision["auditAnnotations"].is_null());
+}
+
+#[tokio::test]
+async fn removal_in_terminating_namespaces_and_cleanup_identity_requests_stay_open() {
+    let mut terminating = namespace("block").unwrap();
+    terminating.1["status"] = json!({"phase": "Terminating"});
+    let current = decide(
+        true,
+        true,
+        Effect::Now,
+        Some(terminating),
+        deletion("operator", false),
+    )
+    .await;
+    assert_eq!(current["allowed"], true);
+
+    let mut deleting = namespace("block").unwrap();
+    deleting.1["metadata"]["deletionTimestamp"] = json!("2026-01-01T00:00:00Z");
+    let current = decide(
+        true,
+        true,
+        Effect::Now,
+        Some(deleting),
+        deletion("operator", false),
+    )
+    .await;
+    assert_eq!(current["allowed"], true);
+
+    for user in [
+        "system:kube-controller-manager",
+        "system:serviceaccount:kube-system:namespace-controller",
+    ] {
+        let current = decide(true, true, Effect::Now, None, deletion(user, false)).await;
+        assert_eq!(current["allowed"], true);
+        assert!(current["auditAnnotations"].is_null());
+    }
 }
