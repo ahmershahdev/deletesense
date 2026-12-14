@@ -45,6 +45,9 @@ kubectl deletesense namespace/shop
 The plugin reads the current kubeconfig context unless you specify `--context`. It needs `get` access to target metadata
 and `list` access for the following scans. Restricted reads appear as unknowns.
 
+An incomplete preview retains the references it verified and exits with code 2. Both output formats show which reads
+were incomplete. A forbidden Secret metadata request never falls back to downloading the Secret.
+
 | Target | Lists |
 | --- | --- |
 | Secret | Workloads and ServiceAccounts in the target namespace |

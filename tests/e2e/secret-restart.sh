@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 binary="${1:-target/debug/kubectl-deletesense}"
 cluster="deletesense-e2e-$$"
@@ -8,7 +9,7 @@ export KUBECONFIG="$scratch/config"
 
 cleanup() {
   kind delete cluster --name "$cluster"
-  rm -f "$KUBECONFIG" "$scratch/report.json"
+  rm -f "$KUBECONFIG" "$scratch/report.json" "$scratch/limited-config"
   rmdir "$scratch"
 }
 trap cleanup EXIT
@@ -27,6 +28,20 @@ jq -e '
   .unknown == [] and
   any(.links[]; .effect == "on-restart" and .from.kind == "Deployment" and
     .from.name == "checkout" and .field == "spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.name")
+' "$scratch/report.json"
+
+kubectl create role deletesense-preview --verb=list --resource=pods
+kubectl create rolebinding deletesense-preview --role=deletesense-preview --user=deletesense-preview
+kubectl config view --raw --minify -o json |
+  jq '.users[0].user.as = "deletesense-preview"' > "$scratch/limited-config"
+
+status=0
+KUBECONFIG="$scratch/limited-config" "$binary" secret/checkout-settings --output json > "$scratch/report.json" || status=$?
+[[ "$status" -eq 2 ]]
+jq -e '
+  (.unknown | index("read target metadata (HTTP 403)")) != null and
+  (.unknown | index("list Deployment (HTTP 403)")) != null and
+  any(.links[]; .from.kind == "Pod" and .effect == "on-restart")
 ' "$scratch/report.json"
 
 kubectl delete secret checkout-settings
