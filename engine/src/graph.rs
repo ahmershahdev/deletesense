@@ -19,6 +19,8 @@ pub enum Kind {
     Deployment,
     Ingress,
     Job,
+    Namespace,
+    NetworkPolicy,
     PersistentVolume,
     PersistentVolumeClaim,
     Pod,
