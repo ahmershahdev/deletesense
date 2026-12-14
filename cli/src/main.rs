@@ -41,9 +41,24 @@ fn parse_target(value: &str) -> Result<Target, &'static str> {
         "secret" => Kind::Secret,
         "configmap" => Kind::ConfigMap,
         "service" => Kind::Service,
-        _ => return Err("supported kinds are secret, configmap, and service"),
+        "serviceaccount" => Kind::ServiceAccount,
+        "role" => Kind::Role,
+        "clusterrole" => Kind::ClusterRole,
+        _ => {
+            return Err(
+                "supported kinds are secret, configmap, service, serviceaccount, role, and clusterrole",
+            );
+        }
     };
-    if name.len() > 253 || !name.split('.').all(dns_label) {
+    if matches!(kind, Kind::Role | Kind::ClusterRole) {
+        if matches!(name, "" | "." | "..")
+            || name
+                .chars()
+                .any(|character| character.is_control() || matches!(character, '/' | '%'))
+        {
+            return Err("role name must be a printable path segment");
+        }
+    } else if name.len() > 253 || !name.split('.').all(dns_label) {
         return Err("resource name must be a DNS subdomain");
     }
     Ok(Target {
@@ -91,12 +106,20 @@ async fn run(args: Args) -> Result<u8, Box<dyn std::error::Error>> {
         }
         None => Config::infer().await?,
     };
-    let namespace = args
-        .namespace
-        .unwrap_or_else(|| config.default_namespace.clone());
-    if namespace.len() > 63 || !dns_label(&namespace) {
-        return Err("namespace must be a DNS label".into());
-    }
+    let namespace = if args.resource.kind == Kind::ClusterRole {
+        if args.namespace.is_some() {
+            return Err("clusterrole targets are cluster-scoped".into());
+        }
+        String::new()
+    } else {
+        let namespace = args
+            .namespace
+            .unwrap_or_else(|| config.default_namespace.clone());
+        if namespace.len() > 63 || !dns_label(&namespace) {
+            return Err("namespace must be a DNS label".into());
+        }
+        namespace
+    };
     let target = ResourceId::new(args.resource.kind, namespace, args.resource.name);
     let client = Client::try_from(config)?;
     let (graph, unknown) = scan::collect(&client, &target).await?;
@@ -134,7 +157,7 @@ fn link_json(link: &Link, target: &ResourceId) -> Value {
 }
 
 fn print_table(target: &ResourceId, links: &[&Link], unknown: &[String]) {
-    println!("Preview for {target}");
+    println!("Preview for {}", target.to_string().escape_debug());
     if links.is_empty() && unknown.is_empty() {
         println!("No supported references found.");
     }
@@ -152,8 +175,8 @@ fn print_table(target: &ResourceId, links: &[&Link], unknown: &[String]) {
             println!(
                 "{relation:<10} {:<11} {:<32} {:<32} {}",
                 link.effect.to_string(),
-                link.from.to_string(),
-                link.to.to_string(),
+                link.from.to_string().escape_debug().to_string(),
+                link.to.to_string().escape_debug().to_string(),
                 link.field
             );
         }
@@ -170,6 +193,8 @@ mod tests {
     #[test]
     fn target_parsing_and_report_codes_are_stable() {
         assert!(parse_target("secret/tls.example").is_ok());
+        assert!(parse_target("clusterrole/system:monitoring").is_ok());
+        assert!(parse_target("role/..").is_err());
         assert!(parse_target("secret/a/b").is_err());
         assert!(parse_target("service/-bad").is_err());
         assert_eq!(

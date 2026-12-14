@@ -1,9 +1,14 @@
 use std::fmt::Debug;
 
-use deletesense_engine::{DependencyGraph, Kind, Link, ResourceId, network, workload};
-use k8s_openapi::api::core::v1::{ConfigMap, Secret, Service};
+use deletesense_engine::{DependencyGraph, Kind, Link, ResourceId, access, network, workload};
+use k8s_openapi::api::{
+    core::v1::{ConfigMap, Secret, Service, ServiceAccount},
+    rbac::v1::{ClusterRole, Role},
+};
 use kube::{Api, Client, Resource, api::ListParams, core::NamespaceResourceScope};
 use serde::de::DeserializeOwned;
+
+type Scan = (Vec<Link>, Option<String>);
 
 pub async fn collect(
     client: &Client,
@@ -20,57 +25,107 @@ pub async fn collect(
         Err(error) => return Err(error.into()),
     }
 
-    let namespace = &target.namespace;
-    if target.kind == Kind::Service {
-        let (links, issue) = read(client, namespace, Kind::Ingress, network::ingress).await;
-        links.into_iter().for_each(|link| graph.add_link(link));
+    for (links, issue) in scan(client, target).await {
+        for link in links.into_iter().filter(|link| &link.to == target) {
+            graph.add_link(link);
+        }
         unknown.extend(issue);
-        return Ok((graph, unknown));
     }
+    Ok((graph, unknown))
+}
 
+async fn scan(client: &Client, target: &ResourceId) -> Vec<Scan> {
+    let namespace = &target.namespace;
+    match target.kind {
+        Kind::Secret => {
+            let (workloads, accounts) = tokio::join!(
+                workloads(client, namespace),
+                read_local(
+                    client,
+                    namespace,
+                    Kind::ServiceAccount,
+                    access::service_account
+                ),
+            );
+            workloads.into_iter().chain([accounts]).collect()
+        }
+        Kind::ConfigMap => workloads(client, namespace).await.into(),
+        Kind::Service => vec![read_local(client, namespace, Kind::Ingress, network::ingress).await],
+        Kind::Role => {
+            vec![read_local(client, namespace, Kind::RoleBinding, access::role_binding).await]
+        }
+        Kind::ClusterRole => bindings(client).await.into(),
+        Kind::ServiceAccount => {
+            let (workloads, bindings) =
+                tokio::join!(workloads(client, namespace), bindings(client));
+            workloads.into_iter().chain(bindings).collect()
+        }
+        _ => unreachable!("the CLI only accepts supported target kinds"),
+    }
+}
+
+async fn workloads(client: &Client, namespace: &str) -> [Scan; 6] {
     let (pods, deployments, stateful_sets, daemon_sets, jobs, cron_jobs) = tokio::join!(
-        read(client, namespace, Kind::Pod, workload::pod),
-        read(client, namespace, Kind::Deployment, workload::deployment),
-        read(client, namespace, Kind::StatefulSet, workload::stateful_set),
-        read(client, namespace, Kind::DaemonSet, workload::daemon_set),
-        read(client, namespace, Kind::Job, workload::job),
-        read(client, namespace, Kind::CronJob, workload::cron_job),
+        read_local(client, namespace, Kind::Pod, workload::pod),
+        read_local(client, namespace, Kind::Deployment, workload::deployment),
+        read_local(client, namespace, Kind::StatefulSet, workload::stateful_set),
+        read_local(client, namespace, Kind::DaemonSet, workload::daemon_set),
+        read_local(client, namespace, Kind::Job, workload::job),
+        read_local(client, namespace, Kind::CronJob, workload::cron_job),
     );
-    for (links, issue) in [
+    [
         pods,
         deployments,
         stateful_sets,
         daemon_sets,
         jobs,
         cron_jobs,
-    ] {
-        links.into_iter().for_each(|link| graph.add_link(link));
-        unknown.extend(issue);
-    }
-    Ok((graph, unknown))
+    ]
+}
+
+async fn bindings(client: &Client) -> [Scan; 2] {
+    let (local, global) = tokio::join!(
+        read(
+            Api::all(client.clone()),
+            Kind::RoleBinding,
+            access::role_binding
+        ),
+        read(
+            Api::all(client.clone()),
+            Kind::ClusterRoleBinding,
+            access::cluster_role_binding
+        ),
+    );
+    [local, global]
 }
 
 async fn exists(client: &Client, target: &ResourceId) -> Result<bool, kube::Error> {
     let namespace = &target.namespace;
-    let name = &target.name;
+    let name = target.name.as_str();
+    let client = client.clone();
     match target.kind {
-        Kind::Secret => Api::<Secret>::namespaced(client.clone(), namespace)
-            .get_metadata_opt(name)
-            .await
-            .map(|item| item.is_some()),
-        Kind::ConfigMap => Api::<ConfigMap>::namespaced(client.clone(), namespace)
-            .get_metadata_opt(name)
-            .await
-            .map(|item| item.is_some()),
-        Kind::Service => Api::<Service>::namespaced(client.clone(), namespace)
-            .get_metadata_opt(name)
-            .await
-            .map(|item| item.is_some()),
-        _ => unreachable!("the CLI only accepts Secrets, ConfigMaps and Services"),
+        Kind::Secret => exists_metadata(Api::<Secret>::namespaced(client, namespace), name).await,
+        Kind::ConfigMap => {
+            exists_metadata(Api::<ConfigMap>::namespaced(client, namespace), name).await
+        }
+        Kind::Service => exists_metadata(Api::<Service>::namespaced(client, namespace), name).await,
+        Kind::ServiceAccount => {
+            exists_metadata(Api::<ServiceAccount>::namespaced(client, namespace), name).await
+        }
+        Kind::Role => exists_metadata(Api::<Role>::namespaced(client, namespace), name).await,
+        Kind::ClusterRole => exists_metadata(Api::<ClusterRole>::all(client), name).await,
+        _ => unreachable!("the CLI only accepts supported target kinds"),
     }
 }
 
-async fn read<K>(
+async fn exists_metadata<K>(api: Api<K>, name: &str) -> Result<bool, kube::Error>
+where
+    K: Clone + Debug + DeserializeOwned,
+{
+    Ok(api.get_metadata_opt(name).await?.is_some())
+}
+
+async fn read_local<K>(
     client: &Client,
     namespace: &str,
     kind: Kind,
@@ -82,7 +137,13 @@ where
         + DeserializeOwned
         + Resource<DynamicType = (), Scope = NamespaceResourceScope>,
 {
-    let api = Api::<K>::namespaced(client.clone(), namespace);
+    read(Api::namespaced(client.clone(), namespace), kind, extract).await
+}
+
+async fn read<K>(api: Api<K>, kind: Kind, extract: fn(&K) -> Vec<Link>) -> Scan
+where
+    K: Clone + Debug + DeserializeOwned,
+{
     let mut params = ListParams::default().limit(500);
     let mut links = Vec::new();
     loop {
@@ -110,6 +171,46 @@ mod tests {
     use kube::client::Body;
 
     use super::*;
+
+    #[tokio::test]
+    async fn cluster_role_previews_keep_known_bindings_when_a_list_is_forbidden() {
+        let service = tower::service_fn(|request: Request<Body>| async move {
+            let path = request.uri().path();
+            let (code, response) = match path {
+                "/apis/rbac.authorization.k8s.io/v1/clusterroles/system:monitoring" => (
+                    200,
+                    serde_json::json!({ "kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1",
+                        "metadata": { "name": "system:monitoring" } }),
+                ),
+                "/apis/rbac.authorization.k8s.io/v1/rolebindings" => (
+                    403,
+                    serde_json::json!({ "status": "Failure", "message": "forbidden", "reason": "Forbidden", "code": 403 }),
+                ),
+                "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings" => (
+                    200,
+                    serde_json::json!({ "metadata": {}, "items": [{
+                        "metadata": { "name": "observers" },
+                        "roleRef": { "kind": "ClusterRole", "name": "system:monitoring" }
+                    }] }),
+                ),
+                _ => panic!("unexpected URL {path}"),
+            };
+            Ok::<_, Infallible>(
+                Response::builder()
+                    .status(code)
+                    .body(Body::from(response.to_string().into_bytes()))
+                    .unwrap(),
+            )
+        });
+        let client = Client::new(service, "shop");
+        let target = ResourceId::new(Kind::ClusterRole, "", "system:monitoring");
+        let (graph, unknown) = collect(&client, &target).await.unwrap();
+        assert_eq!(
+            graph.impact(&target)[0].from,
+            ResourceId::new(Kind::ClusterRoleBinding, "", "observers")
+        );
+        assert_eq!(unknown, ["list RoleBinding (HTTP 403)"]);
+    }
 
     #[tokio::test]
     async fn secrets_use_metadata_only_and_forbidden_lists_remain_unknown() {

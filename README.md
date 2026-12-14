@@ -17,7 +17,7 @@ Secret it mounts, so the most dangerous links are missing from the picture.
 
 ## Status
 
-The kubectl plugin previews direct references to a Secret, ConfigMap, or Service in one namespace.
+The kubectl plugin previews direct references to Secrets, ConfigMaps, Services, ServiceAccounts, Roles, and ClusterRoles.
 The engine also models workload ServiceAccounts, their image pull Secrets, and RBAC binding references.
 Admission enforcement and packaged releases are planned.
 The tasks for each milestone are in [docs/roadmap.md](docs/roadmap.md).
@@ -39,9 +39,17 @@ kubectl deletesense secret/checkout-token -n shop
 kubectl deletesense service/checkout -n shop --output json
 ```
 
-The plugin reads the current kubeconfig context unless you specify `--context`. It needs `get` access to the
-target metadata and `list` access to the workload kinds for Secrets and ConfigMaps, or to Ingresses for Services.
-Restricted reads appear as unknowns. Results cover the supported fields in the inspected namespace.
+The plugin reads the current kubeconfig context unless you specify `--context`. It needs `get` access to target metadata
+and `list` access for the following scans. Restricted reads appear as unknowns.
+
+| Target | Lists |
+| --- | --- |
+| Secret | Workloads and ServiceAccounts in the target namespace |
+| ConfigMap | Workloads in the target namespace |
+| Service | Ingresses in the target namespace |
+| ServiceAccount | Workloads in the target namespace and RBAC bindings cluster-wide |
+| Role | RoleBindings in the target namespace |
+| ClusterRole | RBAC bindings cluster-wide |
 
 | Code | Meaning |
 | --- | --- |
