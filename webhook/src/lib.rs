@@ -68,8 +68,21 @@ struct AdmissionResponse {
 pub fn router(graph: GraphReader) -> Router {
     Router::new()
         .route("/livez", get(|| async { StatusCode::NO_CONTENT }))
+        .route("/readyz", get(readiness))
         .route("/validate", post(validate))
         .with_state(graph)
+}
+
+async fn readiness(State(graph): State<GraphReader>) -> StatusCode {
+    if graph
+        .borrow()
+        .as_ref()
+        .is_some_and(|snapshot| snapshot.synchronized)
+    {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    }
 }
 
 async fn validate(
