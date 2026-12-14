@@ -432,7 +432,7 @@ dependencies = [
 
 [[package]]
 name = "deletesense-engine"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "k8s-openapi",
  "petgraph",
@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "deletesense-policy"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "deletesense-engine",
  "k8s-openapi",
@@ -455,7 +455,7 @@ dependencies = [
 
 [[package]]
 name = "deletesense-webhook"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "axum-server",
@@ -1408,7 +1408,7 @@ dependencies = [
 
 [[package]]
 name = "kubectl-deletesense"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "clap",
  "deletesense-engine",
