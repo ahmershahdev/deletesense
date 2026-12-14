@@ -2,6 +2,9 @@ use kubewarden_policy_sdk as kubewarden;
 use serde::Deserialize;
 use wapc_guest::CallResult;
 
+mod references;
+mod runtime;
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 enum TargetKind {
     Secret,
@@ -41,6 +44,8 @@ impl Settings {
 struct Invocation {
     #[serde(default)]
     settings: Settings,
+    #[serde(default)]
+    request: references::DeleteRequest,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -63,9 +68,13 @@ pub fn validate_settings(payload: &[u8]) -> CallResult {
 }
 
 pub fn validate(payload: &[u8]) -> CallResult {
+    validate_with(payload, &runtime::RuntimeReader)
+}
+
+fn validate_with(payload: &[u8], reader: &impl references::Reader) -> CallResult {
     let invocation: Invocation = serde_json::from_slice(payload)?;
     invocation.settings.check()?;
-    kubewarden::accept_request()
+    references::check(invocation, reader)
 }
 
 #[cfg(test)]
