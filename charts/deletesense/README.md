@@ -10,7 +10,7 @@ Create the Secret in the release namespace with `tls.crt` and `tls.key`. Its cer
 in `ca.pem`.
 
 ```sh
-helm upgrade --install guard ./charts/deletesense -n platform \
+helm upgrade --install guard oci://ghcr.io/ahmershahdev/charts/deletesense --version 1.0.0 -n platform \
   --set tls.secretName=deletesense-tls --set-file tls.caBundle=ca.pem --wait
 ```
 
@@ -23,7 +23,7 @@ Install cert-manager first and provide an existing issuer. The chart creates the
 configures cainjector to populate the admission registration's CA bundle.
 
 ```sh
-helm upgrade --install guard ./charts/deletesense -n platform --create-namespace \
+helm upgrade --install guard oci://ghcr.io/ahmershahdev/charts/deletesense --version 1.0.0 -n platform --create-namespace \
   --set tls.mode=certManager --set tls.issuer.kind=ClusterIssuer \
   --set tls.issuer.name=platform-ca --wait
 ```

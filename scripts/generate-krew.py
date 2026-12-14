@@ -25,6 +25,10 @@ def main(version, sums):
 kind: Plugin
 metadata:
   name: deletesense
+  annotations:
+    artifacthub.io/category: security
+    artifacthub.io/displayName: DeleteSense
+    artifacthub.io/license: Apache-2.0
 spec:
   version: {version}
   homepage: https://github.com/ahmershahdev/deletesense

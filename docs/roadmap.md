@@ -55,4 +55,5 @@ Target: 2027-05-23. Installable in one command on every platform.
 - [x] Helm chart with a values schema and certificate options
 - [x] Docs: every supported link, its effect and an example
 - [x] Demo with a recorded terminal session
-- [ ] Artifact Hub listings and the v1.0.0 release
+- [x] Signed v1.0.0 release and public package repositories
+- [ ] Register the package repositories with Artifact Hub
