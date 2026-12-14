@@ -20,7 +20,7 @@ use crate::{GraphReader, Snapshot};
 mod gateway_watch;
 mod selectors;
 
-use selectors::{Projection, build_graph};
+use selectors::{Projection, block_namespaces, build_graph};
 
 type ObjectKey = (String, String);
 
@@ -226,9 +226,11 @@ async fn publish(
                 None => { publisher.send_replace(None); return; }
             },
             _ = refresh.tick(), if dirty => {
-                let graph = build_graph(sources.values().flat_map(|source| source.active.values()));
+                let records = sources.values().flat_map(|source| source.active.values());
+                let block_namespaces = block_namespaces(records.clone());
+                let graph = build_graph(records);
                 publisher.send_replace(Some(Arc::new(Snapshot {
-                    graph, synchronized: discovery_complete && sources.values().all(Source::synchronized),
+                    graph, synchronized: discovery_complete && sources.values().all(Source::synchronized), block_namespaces,
                 })));
                 dirty = false;
             }

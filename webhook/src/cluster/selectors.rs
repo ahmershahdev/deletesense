@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use deletesense_engine::{DependencyGraph, Kind, Link, gateway, network, network_policy, workload};
 use k8s_openapi::{
     api::{
@@ -49,10 +51,27 @@ pub(super) fn policy(object: &NetworkPolicy) -> Projection {
 }
 
 pub(super) fn namespace(object: &Namespace) -> Projection {
+    let mut metadata = label_metadata(&object.metadata);
+    metadata
+        .deletion_timestamp
+        .clone_from(&object.metadata.deletion_timestamp);
     Projection::Namespace(Box::new(Namespace {
-        metadata: label_metadata(&object.metadata),
+        metadata,
         ..Namespace::default()
     }))
+}
+
+pub(super) fn block_namespaces<'a>(
+    records: impl Iterator<Item = &'a Projection>,
+) -> BTreeSet<String> {
+    records
+        .filter_map(|record| match record {
+            Projection::Namespace(namespace) if crate::block_mode(&namespace.metadata) => {
+                namespace.metadata.name.clone()
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 fn label_metadata(metadata: &ObjectMeta) -> ObjectMeta {

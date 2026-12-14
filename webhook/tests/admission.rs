@@ -15,6 +15,7 @@ async fn submit(graph: Option<DependencyGraph>, operation: &str, sub_resource: &
         Arc::new(Snapshot {
             graph,
             synchronized: true,
+            block_namespaces: Default::default(),
         })
     }));
     let body = json!({
@@ -25,7 +26,7 @@ async fn submit(graph: Option<DependencyGraph>, operation: &str, sub_resource: &
             "oldObject": { "metadata": { "name": "token" }, "data": { "token": "fixture-value" } }
         }
     });
-    let response = deletesense_webhook::router(reader)
+    let response = deletesense_webhook::router(reader, None)
         .oneshot(
             Request::post("/validate")
                 .header("content-type", "application/json")

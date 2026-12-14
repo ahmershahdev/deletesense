@@ -16,11 +16,11 @@ async fn main() -> io::Result<()> {
         env::var_os("DELETESENSE_TLS_CERT"),
         env::var_os("DELETESENSE_TLS_KEY"),
     )?;
-    let receiver = match kube::Client::try_default().await {
-        Ok(client) => cluster::watch(client),
-        Err(_) => watch::channel(None).1,
-    };
-    let app = router(receiver);
+    let client = kube::Client::try_default().await.ok();
+    let receiver = client
+        .clone()
+        .map_or_else(|| watch::channel(None).1, cluster::watch);
+    let app = router(receiver, client);
     if let Some((cert, key)) = tls {
         serve_tls(address, app, cert, key).await
     } else {
