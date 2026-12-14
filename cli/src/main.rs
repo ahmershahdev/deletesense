@@ -50,9 +50,10 @@ fn parse_target(value: &str) -> Result<Target, &'static str> {
         "storageclass" => Kind::StorageClass,
         "priorityclass" => Kind::PriorityClass,
         "gateway" => Kind::Gateway,
+        "pod" => Kind::Pod,
         _ => {
             return Err(
-                "supported kinds include secret, configmap, service, serviceaccount, role, clusterrole, pv, pvc, storageclass, priorityclass, and gateway",
+                "supported kinds include secret, configmap, service, serviceaccount, role, clusterrole, pv, pvc, storageclass, priorityclass, gateway, and pod",
             );
         }
     };
