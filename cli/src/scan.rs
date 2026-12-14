@@ -358,16 +358,33 @@ pub(super) async fn read<K, T>(
 where
     K: Clone + Debug + DeserializeOwned,
 {
-    let mut params = ListParams::default().limit(500);
+    let first_page = ListParams::default().limit(500);
+    let mut cursor: Option<String> = None;
+    let mut restarted = false;
     let mut links = Vec::new();
     loop {
+        let params = match &cursor {
+            Some(token) => first_page.clone().continue_token(token),
+            None => first_page.clone(),
+        };
         match api.list(&params).await {
             Ok(page) => {
                 links.extend(page.items.iter().flat_map(&extract));
                 let Some(token) = page.metadata.continue_.filter(|value| !value.is_empty()) else {
                     return (links, None);
                 };
-                params = params.continue_token(&token);
+                if cursor.as_ref() == Some(&token) {
+                    return (
+                        links,
+                        Some(format!("list {kind} (continuation did not advance)")),
+                    );
+                }
+                cursor = Some(token);
+            }
+            Err(kube::Error::Api(error)) if error.code == 410 && cursor.is_some() && !restarted => {
+                cursor = None;
+                links.clear();
+                restarted = true;
             }
             Err(kube::Error::Api(error)) => {
                 return (links, Some(format!("list {kind} (HTTP {})", error.code)));
@@ -379,12 +396,67 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::convert::Infallible;
+    use std::{
+        convert::Infallible,
+        sync::atomic::{AtomicUsize, Ordering},
+    };
 
     use http::{Request, Response};
     use kube::client::Body;
 
     use super::*;
+
+    #[tokio::test]
+    async fn expired_continuation_restarts_without_retaining_stale_links() {
+        let call = AtomicUsize::new(0);
+        let service = tower::service_fn(move |request: Request<Body>| {
+            let page = call.fetch_add(1, Ordering::Relaxed);
+            async move {
+                assert_eq!(request.uri().path(), "/api/v1/configmaps");
+                let query = request.uri().query().unwrap_or_default();
+                let (status, body) = match page {
+                    0 => {
+                        assert!(!query.contains("continue="));
+                        (
+                            200,
+                            serde_json::json!({"metadata": {"continue": "old"},
+                            "items": [{"metadata": {"name": "old"}}]}),
+                        )
+                    }
+                    1 => {
+                        assert!(query.contains("continue=old"));
+                        (
+                            410,
+                            serde_json::json!({"status": "Failure", "code": 410,
+                            "message": "expired", "reason": "Expired"}),
+                        )
+                    }
+                    2 => {
+                        assert!(!query.contains("continue="));
+                        (
+                            200,
+                            serde_json::json!({"metadata": {},
+                            "items": [{"metadata": {"name": "new"}}]}),
+                        )
+                    }
+                    _ => panic!("unexpected list request {page}"),
+                };
+                Ok::<_, Infallible>(
+                    Response::builder()
+                        .status(status)
+                        .body(Body::from(body.to_string().into_bytes()))
+                        .unwrap(),
+                )
+            }
+        });
+        let api = Api::all(Client::new(service, "shop"));
+        let (names, unknown) = read(api, Kind::ConfigMap, |object: &ConfigMap| {
+            object.metadata.name.iter().cloned().collect()
+        })
+        .await;
+        assert_eq!(names, ["new"]);
+        assert!(unknown.is_none());
+    }
 
     #[tokio::test]
     async fn namespace_preview_keeps_only_dependencies_from_outside_the_namespace() {
@@ -614,13 +686,18 @@ mod tests {
                     "application/json;as=PartialObjectMetadata;g=meta.k8s.io;v=v1"
                 );
                 (
-                    200,
-                    r#"{"kind":"PartialObjectMetadata","apiVersion":"meta.k8s.io/v1","metadata":{"name":"token","namespace":"shop"}}"#,
+                    403,
+                    r#"{"kind":"Status","apiVersion":"v1","status":"Failure","message":"forbidden","reason":"Forbidden","code":403}"#,
                 )
             } else if path.ends_with("/deployments") {
                 (
                     403,
                     r#"{"kind":"Status","apiVersion":"v1","status":"Failure","message":"forbidden","reason":"Forbidden","code":403}"#,
+                )
+            } else if path.ends_with("/pods") {
+                (
+                    200,
+                    r#"{"metadata":{},"items":[{"metadata":{"name":"reader","namespace":"shop"},"spec":{"containers":[{"name":"reader","envFrom":[{"secretRef":{"name":"token"}}]}]}}]}"#,
                 )
             } else {
                 (200, r#"{"metadata":{},"items":[]}"#)
@@ -637,7 +714,15 @@ mod tests {
         let (graph, unknown) = collect(&client, &target, &RuleSet::default(), None)
             .await
             .unwrap();
-        assert!(graph.impact(&target).is_empty());
-        assert_eq!(unknown, ["list Deployment (HTTP 403)"]);
+        let links = graph.impact(&target);
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].from.name, "reader");
+        assert_eq!(
+            unknown,
+            [
+                "read target metadata (HTTP 403)",
+                "list Deployment (HTTP 403)"
+            ]
+        );
     }
 }
