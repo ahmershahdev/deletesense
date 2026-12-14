@@ -146,6 +146,16 @@ kubectl deletesense Report.reporting.example.dev/sales -n tools --rules referenc
 Set `target` to `Report.reporting.example.dev` and `targetScope` to `namespaced` or `cluster` in matching rules.
 The plugin discovers the custom target scope and requests its metadata. Missing rules appear as an unknown result.
 
+## Recorded deletion demo
+
+The CLI predicts an `on-restart` failure for a Deployment that reads a Secret. After the test deletes
+the Secret in kind, the original Pod stays ready and its replacement reports `CreateContainerConfigError`.
+
+![DeleteSense predicts the restart failure, and the replacement Pod fails after the Secret is removed.](docs/demos/generated/secret-restart.gif)
+
+Replay the [terminal recording](docs/demos/generated/secret-restart.cast) with
+`asciinema play docs/demos/generated/secret-restart.cast`.
+
 ## Stack
 
 Rust (stable), kube-rs, Axum, Tokio, petgraph, clap, Kubewarden policy SDK, WebAssembly, Helm, kind, GitHub Actions.

@@ -35,4 +35,38 @@ jobs:
             "$RUNNER_TEMP/kind" | sha256sum --check --strict
           chmod 0755 "$RUNNER_TEMP/kind"
           printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - run: bash tests/e2e/secret-restart.sh
+      - name: Install terminal recording tools
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            https://github.com/asciinema/asciinema/releases/download/v3.2.1/asciinema-x86_64-unknown-linux-musl \
+            --output "$RUNNER_TEMP/asciinema"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            https://github.com/asciinema/agg/releases/download/v1.9.0/agg-x86_64-unknown-linux-musl \
+            --output "$RUNNER_TEMP/agg"
+          printf '%s  %s\n' 'bec9781bc8f297a9d3d74ff60205599507f2abba1183578b8b2f22be4c999214' "$RUNNER_TEMP/asciinema" \
+            'ddcbf6ca044c8ac3a434dcb9ee89fb9e3be87209982b7c2adb55f782e8f0f390' "$RUNNER_TEMP/agg" | sha256sum --check --strict
+          chmod 0755 "$RUNNER_TEMP/asciinema" "$RUNNER_TEMP/agg"
+      - name: Record the real deletion test
+        shell: bash
+        env:
+          DELETESENSE_DEMO: "1"
+        run: |
+          cast="$RUNNER_TEMP/secret-restart.cast"
+          transcript='.[1:] | map(select(.[1] == "o") | .[2]) | join("")'
+          if ! "$RUNNER_TEMP/asciinema" rec --headless --return --command 'bash tests/e2e/secret-restart.sh' \
+            --capture-env TERM --window-size 144x24 --idle-time-limit 0.6 --title 'DeleteSense predicts a restart failure' "$cast"; then
+            jq -rs "$transcript" "$cast"
+            exit 1
+          fi
+          jq -rs "$transcript" "$cast" | tee "$RUNNER_TEMP/secret-restart.txt"
+          grep -F CreateContainerConfigError "$RUNNER_TEMP/secret-restart.txt"
+          "$RUNNER_TEMP/agg" --font-family 'DejaVu Sans Mono' --font-size 16 --idle-time-limit 0.6 \
+            "$cast" "$RUNNER_TEMP/secret-restart.gif"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: secret-restart-demo
+          path: |
+            ${{ runner.temp }}/secret-restart.cast
+            ${{ runner.temp }}/secret-restart.gif
+          if-no-files-found: error

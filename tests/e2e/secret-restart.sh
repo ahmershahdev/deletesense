@@ -30,6 +30,13 @@ jq -e '
     .from.name == "checkout" and .field == "spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.name")
 ' "$scratch/report.json"
 
+if [[ "${DELETESENSE_DEMO:-0}" == 1 ]]; then
+  printf '\n$ kubectl deletesense secret/checkout-settings\n'
+  status=0
+  PATH="$(dirname "$binary"):$PATH" kubectl deletesense secret/checkout-settings || status=$?
+  [[ "$status" -eq 1 ]]
+fi
+
 kubectl create role deletesense-preview --verb=list --resource=pods
 kubectl create rolebinding deletesense-preview --role=deletesense-preview --user=deletesense-preview
 kubectl config view --raw --minify -o json |
@@ -44,13 +51,17 @@ jq -e '
   any(.links[]; .from.kind == "Pod" and .effect == "on-restart")
 ' "$scratch/report.json"
 
+printf '\n$ kubectl delete secret checkout-settings\n'
 kubectl delete secret checkout-settings
+printf '\n$ kubectl scale deployment checkout --replicas=2\n'
 kubectl scale deployment checkout --replicas=2
 for attempt in {1..60}; do
   if kubectl get pods -l app=checkout -o json | jq -e '
     any(.items[]; any(.status.containerStatuses[]?; .state.waiting.reason == "CreateContainerConfigError"))
   ' >/dev/null; then
     kubectl wait --for=condition=Ready "pod/$original" --timeout=30s
+    printf '\n$ kubectl get pods -l app=checkout\n'
+    kubectl get pods -l app=checkout
     exit 0
   fi
   sleep 2
