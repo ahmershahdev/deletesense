@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
@@ -8,20 +8,30 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
-use deletesense_engine::{DependencyGraph, Kind, ResourceId};
+use deletesense_engine::{DependencyGraph, Effect, Kind, ResourceId};
+use k8s_openapi::{api::core::v1::Namespace, apimachinery::pkg::apis::meta::v1::ObjectMeta};
+use kube::{Api, Client};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
 pub mod cluster;
 
 const ADMISSION_API: &str = "admission.k8s.io/v1";
+const MODE_LABEL: &str = "deletesense.ahmershah.dev/mode";
 
 pub struct Snapshot {
     pub graph: DependencyGraph,
     pub synchronized: bool,
+    pub block_namespaces: BTreeSet<String>,
 }
 
 pub type GraphReader = watch::Receiver<Option<Arc<Snapshot>>>;
+
+#[derive(Clone)]
+struct AdmissionState {
+    graph: GraphReader,
+    client: Option<Client>,
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +50,13 @@ struct DeleteRequest {
     name: Option<String>,
     namespace: Option<String>,
     sub_resource: Option<String>,
+    dry_run: Option<bool>,
+    user_info: Option<UserInfo>,
+}
+
+#[derive(Deserialize)]
+struct UserInfo {
+    username: String,
 }
 
 #[derive(Deserialize)]
@@ -62,19 +79,28 @@ struct AdmissionResponse {
     uid: String,
     allowed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<Rejection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     warnings: Option<Vec<String>>,
 }
 
-pub fn router(graph: GraphReader) -> Router {
+#[derive(Serialize)]
+struct Rejection {
+    code: u16,
+    message: &'static str,
+}
+
+pub fn router(graph: GraphReader, client: Option<Client>) -> Router {
     Router::new()
         .route("/livez", get(|| async { StatusCode::NO_CONTENT }))
         .route("/readyz", get(readiness))
         .route("/validate", post(validate))
-        .with_state(graph)
+        .with_state(AdmissionState { graph, client })
 }
 
-async fn readiness(State(graph): State<GraphReader>) -> StatusCode {
-    if graph
+async fn readiness(State(state): State<AdmissionState>) -> StatusCode {
+    if state
+        .graph
         .borrow()
         .as_ref()
         .is_some_and(|snapshot| snapshot.synchronized)
@@ -86,7 +112,7 @@ async fn readiness(State(graph): State<GraphReader>) -> StatusCode {
 }
 
 async fn validate(
-    State(graph): State<GraphReader>,
+    State(state): State<AdmissionState>,
     Json(review): Json<Review>,
 ) -> Result<Json<Decision>, StatusCode> {
     if review.api_version != ADMISSION_API
@@ -96,17 +122,32 @@ async fn validate(
         return Err(StatusCode::BAD_REQUEST);
     }
     let request = review.request;
+    let mut allowed = true;
     let warnings = if let Some(target) = request.target() {
-        let snapshot = graph.borrow().clone();
+        let snapshot = state.graph.borrow().clone();
         let mut warnings = Vec::new();
         if let Some(snapshot) = &snapshot {
-            let count = if target.kind == Kind::Namespace {
-                snapshot.graph.namespace_impact(&target.name).len()
+            let links = if target.kind == Kind::Namespace {
+                snapshot.graph.namespace_impact(&target.name)
             } else {
-                snapshot.graph.impact(&target).len()
+                snapshot.graph.impact(&target)
             };
+            let count = links.len();
             if count > 0 {
                 warnings.push(format!("DeleteSense found references to this resource ({count} total). Run kubectl deletesense to inspect the impact."));
+            }
+            if snapshot.synchronized
+                && request.may_block()
+                && !target.namespace.is_empty()
+                && snapshot.block_namespaces.contains(&target.namespace)
+                && links.iter().any(|link| {
+                    link.to == target && matches!(link.effect, Effect::Now | Effect::OnRestart)
+                })
+            {
+                match current_namespace_mode(state.client.as_ref(), &target.namespace).await {
+                    Some(block) => allowed = !block,
+                    None => warnings.push("DeleteSense could not verify the namespace deletion mode. Deletion enforcement was skipped.".into()),
+                }
             }
         }
         if snapshot.is_none_or(|snapshot| !snapshot.synchronized) {
@@ -121,13 +162,30 @@ async fn validate(
         kind: "AdmissionReview",
         response: AdmissionResponse {
             uid: request.uid,
-            allowed: true,
+            allowed,
+            status: (!allowed).then_some(Rejection {
+                code: 403,
+                message: "DeleteSense blocked this deletion because dependent resources can fail.",
+            }),
             warnings,
         },
     }))
 }
 
 impl DeleteRequest {
+    fn may_block(&self) -> bool {
+        !self.dry_run.unwrap_or_default()
+            && self.user_info.as_ref().is_some_and(|user| {
+                !user.username.is_empty()
+                    && !matches!(
+                        user.username.as_str(),
+                        "system:kube-controller-manager"
+                            | "system:serviceaccount:kube-system:generic-garbage-collector"
+                            | "system:serviceaccount:kube-system:namespace-controller"
+                    )
+            })
+    }
+
     fn target(&self) -> Option<ResourceId> {
         if self.operation != "DELETE"
             || self
@@ -164,4 +222,22 @@ impl DeleteRequest {
             name,
         ))
     }
+}
+
+fn block_mode(metadata: &ObjectMeta) -> bool {
+    metadata.deletion_timestamp.is_none()
+        && metadata
+            .labels
+            .as_ref()
+            .and_then(|labels| labels.get(MODE_LABEL))
+            .is_some_and(|mode| mode == "block")
+}
+
+async fn current_namespace_mode(client: Option<&Client>, namespace: &str) -> Option<bool> {
+    let api = Api::<Namespace>::all(client?.clone());
+    let result = tokio::time::timeout(Duration::from_millis(200), api.get_metadata_opt(namespace))
+        .await
+        .ok()?
+        .ok()?;
+    Some(result.is_some_and(|namespace| block_mode(&namespace.metadata)))
 }

@@ -30,7 +30,7 @@ Target: 2027-04-11. The links people forget.
 Target: 2027-04-25. Catch the delete before it happens.
 
 - [x] Axum webhook with a watched in-memory graph
-- [ ] Warn mode by default and block mode by namespace label
+- [x] Warn mode by default and block mode by namespace label
 - [ ] Override annotation that records who and why
 - [ ] Safe paths for the garbage collector, namespace deletion and dry runs
 - [ ] Latency budget with a load test on 10,000 objects

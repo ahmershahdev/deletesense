@@ -22,12 +22,16 @@ The engine also models workload identities, image pull Secrets, RBAC bindings, n
 references, NetworkPolicy selectors, and Gateway API routes.
 The webhook development endpoint accepts Kubernetes v1 admission reviews and watches built-in dependency sources. It
 also discovers supported Gateway API routes and grants at startup. It warns when it finds dependencies or when its
-snapshot is incomplete. Admission enforcement and packaged releases are planned.
+snapshot is incomplete. Packaged releases are planned.
 
 Set `DELETESENSE_LISTEN`, `DELETESENSE_TLS_CERT`, and `DELETESENSE_TLS_KEY` to serve HTTPS. Without a
 certificate and key, the development endpoint only listens on loopback. The webhook serves `/validate`, `/livez`, and
 `/readyz`. Configure the Kubernetes webhook with `failurePolicy: Ignore`. Watch permissions apply to dependency sources
 and exclude Secrets.
+
+The default admission mode is `warn`. Label a namespace `deletesense.ahmershah.dev/mode=block` to reject deletions with
+known direct `now` or `on-restart` effects. The webhook checks live Namespace metadata before denying a request. Degraded
+effects, incomplete reads, and dry runs use warnings. Cluster-scoped deletions stay in warn mode.
 The tasks for each milestone are in [docs/roadmap.md](docs/roadmap.md).
 
 | Milestone | Target | Result |
