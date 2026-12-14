@@ -1,7 +1,8 @@
+mod custom_scan;
 mod gateway_scan;
 mod scan;
 
-use std::process::ExitCode;
+use std::{path::PathBuf, process::ExitCode};
 
 use clap::{Parser, ValueEnum};
 use deletesense_engine::{Kind, Link, ResourceId};
@@ -20,6 +21,12 @@ struct Args {
     namespace: Option<String>,
     #[arg(long)]
     context: Option<String>,
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "Read custom reference rules from a JSON file"
+    )]
+    rules: Option<PathBuf>,
     #[arg(short, long, value_enum, default_value = "table")]
     output: Output,
 }
@@ -112,6 +119,12 @@ async fn main() -> ExitCode {
 }
 
 async fn run(args: Args) -> Result<u8, Box<dyn std::error::Error>> {
+    let rules = args
+        .rules
+        .as_deref()
+        .map(custom_scan::RuleSet::load)
+        .transpose()?
+        .unwrap_or_default();
     let config = match args.context {
         Some(context) => {
             Config::from_kubeconfig(&KubeConfigOptions {
@@ -138,7 +151,7 @@ async fn run(args: Args) -> Result<u8, Box<dyn std::error::Error>> {
     };
     let target = ResourceId::new(args.resource.kind, namespace, args.resource.name);
     let client = Client::try_from(config)?;
-    let (graph, unknown) = scan::collect(&client, &target).await?;
+    let (graph, unknown) = scan::collect(&client, &target, &rules).await?;
     let links = graph.impact(&target);
     match args.output {
         Output::Json => {
