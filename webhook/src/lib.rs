@@ -13,7 +13,7 @@ use axum::{
     response::IntoResponse,
     routing::{get, post},
 };
-use deletesense_engine::{DependencyGraph, Effect, Kind, ResourceId};
+use deletesense_engine::{DependencyGraph, Kind, ResourceId};
 use k8s_openapi::api::core::v1::Namespace;
 use kube::{Api, Client};
 use serde::{Deserialize, Serialize};
@@ -173,12 +173,12 @@ async fn validate(
         let snapshot = state.graph.borrow().clone();
         let mut warnings = Vec::new();
         if let Some(snapshot) = &snapshot {
-            let links = if target.kind == Kind::Namespace {
-                snapshot.graph.namespace_impact(&target.name)
+            let (count, disruptive) = if target.kind == Kind::Namespace {
+                (snapshot.graph.namespace_impact_count(&target.name), false)
             } else {
-                snapshot.graph.impact(&target)
+                let impact = snapshot.graph.impact_summary(&target);
+                (impact.count, impact.disruptive_direct_reference)
             };
-            let count = links.len();
             if count > 0 {
                 warnings.push(format!("DeleteSense found references to this resource ({count} total). Run kubectl deletesense to inspect the impact."));
             }
@@ -187,9 +187,7 @@ async fn validate(
                 && target.kind != Kind::Namespace
                 && !target.namespace.is_empty()
                 && snapshot.block_namespaces.contains(&target.namespace)
-                && links.iter().any(|link| {
-                    link.to == target && matches!(link.effect, Effect::Now | Effect::OnRestart)
-                })
+                && disruptive
             {
                 match current_namespace_mode(state.client.as_ref(), &target.namespace).await {
                     Some(true) => {
