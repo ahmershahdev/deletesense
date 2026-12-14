@@ -1,4 +1,3 @@
-from pathlib import Path
 import re
 import sys
 
@@ -16,7 +15,7 @@ def main(version, sums):
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[1-9][0-9]*)?", version):
         raise ValueError(f"Invalid release version {version!r}")
     checksums = {}
-    for line in sums.read_text(encoding="utf-8").splitlines():
+    for line in sums:
         digest, name = line.split(maxsplit=1)
         if name in checksums or not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise ValueError(f"Invalid checksum entry for {name!r}")
@@ -52,4 +51,4 @@ spec:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], Path(sys.argv[2]))
+    main(sys.argv[1], sys.stdin)
