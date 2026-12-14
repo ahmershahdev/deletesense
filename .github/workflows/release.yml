@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/release.yml'
       - 'scripts/package-cli.py'
+      - 'scripts/install-helm.sh'
   push:
     tags: ['v*']
 
@@ -60,10 +61,11 @@ jobs:
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 18
     permissions:
       contents: write
       id-token: write
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,12 +89,37 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.6
+      - name: Package the chart with the signed release image
+        shell: bash
+        run: |
+          bash scripts/install-helm.sh "$RUNNER_TEMP/helm-bin"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-webhook"
+          for attempt in {1..40}; do
+            if digest=$(docker buildx imagetools inspect "$image:$GITHUB_REF_NAME" --format '{{.Manifest.Digest}}' 2>/dev/null) &&
+              [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] &&
+              cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+                --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/webhook-image.yml@$GITHUB_REF" \
+                "$image@$digest" >/dev/null 2>&1; then
+              break
+            fi
+            if [[ "$attempt" == 40 ]]; then exit 1; fi
+            sleep 10
+          done
+          staging=$(mktemp -d "$RUNNER_TEMP/release-chart.XXXXXXXX")
+          cp -R charts/deletesense "$staging/deletesense"
+          cp LICENSE "$staging/deletesense/LICENSE"
+          sed -i "s/^  digest:.*/  digest: $digest/" "$staging/deletesense/values.yaml"
+          "$RUNNER_TEMP/helm-bin/helm" lint "$staging/deletesense" --strict \
+            --set tls.mode=certManager --set tls.issuer.name=platform-ca
+          "$RUNNER_TEMP/helm-bin/helm" package "$staging/deletesense" \
+            --version "${GITHUB_REF_NAME#v}" --destination packages
       - name: Sign and verify archives and checksums
         shell: bash
         working-directory: packages
         run: |
           archives=(kubectl-deletesense-*.tar.gz kubectl-deletesense-*.zip)
           test "${#archives[@]}" -eq 5
+          archives+=("deletesense-${GITHUB_REF_NAME#v}.tgz")
           sha256sum "${archives[@]}" > SHA256SUMS
           sha256sum --check SHA256SUMS
           for file in "${archives[@]}" SHA256SUMS; do
@@ -102,6 +129,26 @@ jobs:
               --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" \
               "$file"
           done
+      - name: Publish the signed OCI chart
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export DOCKER_CONFIG="$RUNNER_TEMP/chart-registry"
+          export HELM_REGISTRY_CONFIG="$DOCKER_CONFIG/config.json"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          namespace="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
+          archive="packages/deletesense-${GITHUB_REF_NAME#v}.tgz"
+          output=$("$RUNNER_TEMP/helm-bin/helm" push "$archive" "oci://$namespace" 2>&1)
+          printf '%s\n' "$output"
+          digest=$(awk '$1 == "Digest:" { print $2 }' <<< "$output")
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          chart="$namespace/deletesense@$digest"
+          cosign sign --yes "$chart"
+          cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" \
+            "$chart" > /dev/null
+          printf 'Signed Helm chart %s\n' "$chart" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish verified release assets
         shell: bash
         env:

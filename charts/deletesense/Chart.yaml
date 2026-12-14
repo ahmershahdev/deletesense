@@ -2,9 +2,12 @@ apiVersion: v2
 name: deletesense
 description: Preview and guard Kubernetes resource deletions
 type: application
-version: 0.1.0
-appVersion: "0.1.0"
+version: 1.0.0
+appVersion: "1.0.0"
 home: https://github.com/ahmershahdev/deletesense
 icon: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/site/public/assets/mark.svg
 sources:
   - https://github.com/ahmershahdev/deletesense
+annotations:
+  artifacthub.io/category: security
+  artifacthub.io/license: Apache-2.0
