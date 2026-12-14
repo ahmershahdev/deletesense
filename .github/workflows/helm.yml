@@ -1,0 +1,36 @@
+name: Webhook Helm chart
+
+on:
+  pull_request:
+    paths: &helm_paths
+      - 'charts/deletesense/**'
+      - 'scripts/test-helm.sh'
+      - '.github/workflows/helm.yml'
+  push:
+    branches: [main]
+    paths: *helm_paths
+
+permissions:
+  contents: read
+
+jobs:
+  admission:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned Helm and kind
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            https://get.helm.sh/helm-v4.3.3-linux-amd64.tar.gz --output "$RUNNER_TEMP/helm.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64 --output "$RUNNER_TEMP/kind"
+          printf '%s  %s\n' '6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656' "$RUNNER_TEMP/helm.tar.gz" \
+            'aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d' "$RUNNER_TEMP/kind" | sha256sum -c --strict
+          tar -xzf "$RUNNER_TEMP/helm.tar.gz" -C "$RUNNER_TEMP" linux-amd64/helm
+          chmod 0755 "$RUNNER_TEMP/kind"
+          printf '%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP/linux-amd64" >> "$GITHUB_PATH"
+      - run: bash scripts/test-helm.sh

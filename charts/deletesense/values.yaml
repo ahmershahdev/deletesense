@@ -1,0 +1,23 @@
+replicaCount: 1
+image:
+  repository: ghcr.io/ahmershahdev/deletesense-webhook
+  tag: ""
+  digest: sha256:849ecae92c64163bb62d6931a825d5d0226d933c098a7e11433f088f634bbddd
+tls:
+  mode: secret
+  secretName: deletesense-tls
+  caBundle: ""
+  issuer:
+    name: ""
+    kind: Issuer
+webhook:
+  timeoutSeconds: 2
+  namespaceSelector: {}
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+    ephemeralStorage: 16Mi
+  limits:
+    memory: 512Mi
+    ephemeralStorage: 128Mi

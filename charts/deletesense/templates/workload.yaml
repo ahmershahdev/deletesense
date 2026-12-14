@@ -1,0 +1,81 @@
+{{- $name := include "deletesense.name" . -}}
+{{- $tag := default (printf "v%s" .Chart.AppVersion) .Values.image.tag -}}
+{{- $image := printf "%s:%s" .Values.image.repository $tag -}}
+{{- if .Values.image.digest -}}
+{{- $image = printf "%s@%s" .Values.image.repository .Values.image.digest -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "deletesense.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "deletesense.selector" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: webhook
+          image: {{ $image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: https
+              containerPort: 8443
+          env:
+            - name: DELETESENSE_TLS_CERT
+              value: /certificates/tls.crt
+            - name: DELETESENSE_TLS_KEY
+              value: /certificates/tls.key
+          volumeMounts:
+            - { name: kubernetes-api, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
+            - name: serving-certificate
+              mountPath: /certificates
+              readOnly: true
+          livenessProbe:
+            httpGet: { scheme: HTTPS, path: /livez, port: https }
+          readinessProbe:
+            httpGet: { scheme: HTTPS, path: /readyz, port: https }
+          resources:
+            requests:
+              cpu: {{ .Values.resources.requests.cpu | quote }}
+              memory: {{ .Values.resources.requests.memory | quote }}
+              ephemeral-storage: {{ .Values.resources.requests.ephemeralStorage | quote }}
+            limits:
+              memory: {{ .Values.resources.limits.memory | quote }}
+              ephemeral-storage: {{ .Values.resources.limits.ephemeralStorage | quote }}
+      volumes:
+        - name: kubernetes-api
+          projected:
+            sources:
+              - serviceAccountToken: { path: token, expirationSeconds: 3600 }
+              - configMap: { name: kube-root-ca.crt, items: [{ key: ca.crt, path: ca.crt }] }
+              - downwardAPI:
+                  items:
+                    - { path: namespace, fieldRef: { apiVersion: v1, fieldPath: metadata.namespace } }
+        - name: serving-certificate
+          secret:
+            secretName: {{ .Values.tls.secretName | quote }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  selector:
+    {{- include "deletesense.selector" . | nindent 4 }}
+  ports:
+    - { name: https, port: 443, targetPort: https }

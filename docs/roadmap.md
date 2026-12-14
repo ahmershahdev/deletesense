@@ -52,7 +52,7 @@ Target: 2027-05-23. Installable in one command on every platform.
 
 - [x] Linux, macOS and Windows binaries with checksums and signatures
 - [x] Krew manifest in this repository with an install test
-- [ ] Helm chart with a values schema and certificate options
+- [x] Helm chart with a values schema and certificate options
 - [ ] Docs: every supported link, its effect and an example
 - [ ] Demo with a recorded terminal session
 - [ ] Artifact Hub listings and the v1.0.0 release
