@@ -1,4 +1,4 @@
-use deletesense_engine::{DependencyGraph, Link, network, network_policy, workload};
+use deletesense_engine::{DependencyGraph, Kind, Link, gateway, network, network_policy, workload};
 use k8s_openapi::{
     api::{
         core::v1::{Namespace, Pod, Service},
@@ -6,6 +6,7 @@ use k8s_openapi::{
     },
     apimachinery::pkg::apis::meta::v1::ObjectMeta,
 };
+use serde_json::Value;
 
 pub(super) enum Projection {
     Links(Vec<Link>),
@@ -13,6 +14,8 @@ pub(super) enum Projection {
     Service(Box<Service>),
     Policy(Box<NetworkPolicy>),
     Namespace(Box<Namespace>),
+    Route(Kind, Box<ObjectMeta>, Value),
+    Grant(String, Value),
 }
 
 impl From<Vec<Link>> for Projection {
@@ -67,6 +70,8 @@ pub(super) fn build_graph<'a>(records: impl Iterator<Item = &'a Projection>) -> 
     let mut namespaces = Vec::new();
     let mut services = Vec::new();
     let mut policies = Vec::new();
+    let mut routes = Vec::new();
+    let mut grants = Vec::new();
     for record in records {
         let links = match record {
             Projection::Links(links) => links,
@@ -86,6 +91,14 @@ pub(super) fn build_graph<'a>(records: impl Iterator<Item = &'a Projection>) -> 
                 namespaces.push(object.as_ref().clone());
                 continue;
             }
+            Projection::Route(kind, metadata, spec) => {
+                routes.push((kind, metadata, spec));
+                continue;
+            }
+            Projection::Grant(namespace, spec) => {
+                grants.push(gateway::ReferenceGrant { namespace, spec });
+                continue;
+            }
         };
         for link in links {
             graph.add_link(link.clone());
@@ -102,6 +115,11 @@ pub(super) fn build_graph<'a>(records: impl Iterator<Item = &'a Projection>) -> 
         .flat_map(|policy| network_policy::network_policy(policy, &pods, &namespaces))
     {
         graph.add_link(link);
+    }
+    for (kind, metadata, spec) in routes {
+        for link in gateway::route(kind.clone(), metadata, spec, &grants) {
+            graph.add_link(link);
+        }
     }
     graph
 }
@@ -140,5 +158,37 @@ mod tests {
         let links = graph.impact(&target);
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].from.kind, Kind::Pod);
+    }
+
+    #[test]
+    fn dropping_a_grant_removes_the_cross_namespace_service_link() {
+        let route = Projection::Route(
+            Kind::HttpRoute,
+            Box::new(ObjectMeta {
+                name: Some("checkout".into()),
+                namespace: Some("shop".into()),
+                ..ObjectMeta::default()
+            }),
+            json!({"rules": [{"backendRefs": [{"name": "orders", "namespace": "infra", "port": 80}]}]}),
+        );
+        let grant = Projection::Grant(
+            "infra".into(),
+            json!({
+                "from": [{"group": gateway::GROUP, "kind": "HTTPRoute", "namespace": "shop"}],
+                "to": [{"group": "", "kind": "Service"}]
+            }),
+        );
+        let service = ResourceId::new(Kind::Service, "infra", "orders");
+        assert!(
+            build_graph([&route].into_iter())
+                .impact(&service)
+                .is_empty()
+        );
+        assert_eq!(
+            build_graph([&route, &grant].into_iter())
+                .impact(&service)
+                .len(),
+            1
+        );
     }
 }
