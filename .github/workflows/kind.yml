@@ -1,0 +1,38 @@
+name: Kind integration
+
+on:
+  pull_request:
+    paths: &integration_paths
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - engine/**
+      - cli/**
+      - tests/e2e/**
+      - .github/workflows/kind.yml
+  push:
+    branches: [main]
+    paths: *integration_paths
+
+permissions:
+  contents: read
+
+jobs:
+  secret-restart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --locked -p kubectl-deletesense
+      - name: Install kind
+        run: |
+          curl --fail --silent --show-error --location \
+            https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64 \
+            --output "$RUNNER_TEMP/kind"
+          printf '%s  %s\n' 'aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d' \
+            "$RUNNER_TEMP/kind" | sha256sum --check --strict
+          chmod 0755 "$RUNNER_TEMP/kind"
+          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: bash tests/e2e/secret-restart.sh
