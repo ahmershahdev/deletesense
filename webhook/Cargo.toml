@@ -9,8 +9,10 @@ description = "Kubernetes deletion admission webhook"
 [dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 deletesense-engine = { path = "../engine" }
+futures-util = { version = "0.3.34", default-features = false }
+kube = { version = "5.3.0", features = ["runtime"] }
 serde = { version = "1", features = ["derive"] }
-tokio = { version = "1.54.2", features = ["macros", "net", "rt", "signal", "sync"] }
+tokio = { version = "1.54.2", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 
 [dev-dependencies]
 serde_json = "1"

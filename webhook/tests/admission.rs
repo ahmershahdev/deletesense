@@ -5,12 +5,18 @@ use axum::{
     http::{Request, StatusCode},
 };
 use deletesense_engine::{DependencyGraph, Effect, Kind, Link, ResourceId};
+use deletesense_webhook::Snapshot;
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use tower::ServiceExt;
 
 async fn submit(graph: Option<DependencyGraph>, operation: &str, sub_resource: &str) -> Value {
-    let (_publisher, reader) = watch::channel(graph.map(Arc::new));
+    let (_publisher, reader) = watch::channel(graph.map(|graph| {
+        Arc::new(Snapshot {
+            graph,
+            synchronized: true,
+        })
+    }));
     let body = json!({
         "apiVersion": "admission.k8s.io/v1", "kind": "AdmissionReview",
         "request": {

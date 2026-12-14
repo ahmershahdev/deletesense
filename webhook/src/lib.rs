@@ -12,9 +12,16 @@ use deletesense_engine::{DependencyGraph, Kind, ResourceId};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
+pub mod cluster;
+
 const ADMISSION_API: &str = "admission.k8s.io/v1";
 
-pub type GraphReader = watch::Receiver<Option<Arc<DependencyGraph>>>;
+pub struct Snapshot {
+    pub graph: DependencyGraph,
+    pub synchronized: bool,
+}
+
+pub type GraphReader = watch::Receiver<Option<Arc<Snapshot>>>;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,20 +85,21 @@ async fn validate(
     let request = review.request;
     let warnings = if let Some(target) = request.target() {
         let snapshot = graph.borrow().clone();
-        match snapshot {
-            Some(graph) => {
-                let count = if target.kind == Kind::Namespace {
-                    graph.namespace_impact(&target.name).len()
-                } else {
-                    graph.impact(&target).len()
-                };
-                (count > 0).then(|| vec![format!("DeleteSense found references to this resource ({count} total). Run kubectl deletesense to inspect the impact.")])
+        let mut warnings = Vec::new();
+        if let Some(snapshot) = &snapshot {
+            let count = if target.kind == Kind::Namespace {
+                snapshot.graph.namespace_impact(&target.name).len()
+            } else {
+                snapshot.graph.impact(&target).len()
+            };
+            if count > 0 {
+                warnings.push(format!("DeleteSense found references to this resource ({count} total). Run kubectl deletesense to inspect the impact."));
             }
-            None => Some(vec![
-                "DeleteSense has no synchronized dependency snapshot. Deletion impact is unknown."
-                    .into(),
-            ]),
         }
+        if snapshot.is_none_or(|snapshot| !snapshot.synchronized) {
+            warnings.push("DeleteSense has an incomplete dependency snapshot. Some deletion impacts are unknown.".into());
+        }
+        (!warnings.is_empty()).then_some(warnings)
     } else {
         None
     };
