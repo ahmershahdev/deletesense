@@ -16,7 +16,7 @@ def main(version, sums):
         raise ValueError(f"Invalid release version {version!r}")
     checksums = {}
     for line in sums:
-        digest, name = line.split(maxsplit=1)
+        digest, name = line.split()
         if name in checksums or not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise ValueError(f"Invalid checksum entry for {name!r}")
         checksums[name] = digest
