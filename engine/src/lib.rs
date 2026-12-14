@@ -3,3 +3,7 @@
 //! The engine accepts resources from callers and performs no I/O.
 
 #![forbid(unsafe_code)]
+
+mod graph;
+
+pub use graph::{DependencyGraph, Effect, Kind, Link, ResourceId};

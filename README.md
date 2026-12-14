@@ -18,7 +18,7 @@ Secret it mounts, so the most dangerous links are missing from the picture.
 
 ## Status
 
-Development has started with a Rust workspace and CI. Kubernetes analysis and enforcement are planned.
+The Rust engine can trace dependency links supplied by a caller. Cluster discovery and enforcement are planned.
 The tasks for each milestone are in [docs/roadmap.md](docs/roadmap.md).
 
 | Milestone | Target | Result |
