@@ -1,0 +1,16 @@
+[package]
+name = "deletesense-policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Kubewarden policy for Kubernetes deletion impact"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+kubewarden-policy-sdk = { version = "0.18.2", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wapc-guest = "1.2.0"

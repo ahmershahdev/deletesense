@@ -1,5 +1,5 @@
 [workspace]
-members = ["engine", "cli", "webhook"]
+members = ["engine", "cli", "webhook", "policy"]
 resolver = "3"
 
 [workspace.package]
