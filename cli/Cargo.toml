@@ -1,0 +1,20 @@
+[package]
+name = "kubectl-deletesense"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Preview the impact of Kubernetes resource deletions"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+deletesense-engine = { path = "../engine" }
+k8s-openapi.workspace = true
+kube = "5.3.0"
+serde = "1"
+serde_json = "1"
+tokio = { version = "1.54.2", features = ["macros", "rt"] }
+
+[dev-dependencies]
+http = "1.6.0"
+tower = { version = "0.5.3", features = ["util"] }
