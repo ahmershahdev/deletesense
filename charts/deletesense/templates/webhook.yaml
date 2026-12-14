@@ -1,0 +1,50 @@
+{{- $name := include "deletesense.name" . -}}
+{{- $managed := eq .Values.tls.mode "certManager" -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ .Release.Namespace }}-{{ $name }}
+  {{- if $managed }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ printf "%s/%s" .Release.Namespace $name | quote }}
+  {{- end }}
+webhooks:
+  - name: deletion.deletesense.ahmershah.dev
+    admissionReviewVersions: [v1]
+    failurePolicy: Ignore
+    sideEffects: None
+    timeoutSeconds: {{ .Values.webhook.timeoutSeconds }}
+    namespaceSelector:
+      {{- toYaml .Values.webhook.namespaceSelector | nindent 6 }}
+    clientConfig:
+      service:
+        name: {{ $name }}
+        namespace: {{ .Release.Namespace }}
+        path: /validate
+        port: 443
+      {{- if not $managed }}
+      caBundle: {{ required "tls.caBundle is required for an existing TLS Secret" .Values.tls.caBundle | b64enc | quote }}
+      {{- end }}
+    rules:
+      - operations: [DELETE]
+        apiGroups: ["", apps, batch, rbac.authorization.k8s.io, networking.k8s.io, storage.k8s.io,
+          scheduling.k8s.io, gateway.networking.k8s.io]
+        apiVersions: ["*"]
+        resources: [pods, deployments, daemonsets, statefulsets, jobs, cronjobs, services, ingresses,
+          configmaps, secrets, serviceaccounts, roles, clusterroles, rolebindings, clusterrolebindings,
+          persistentvolumes, persistentvolumeclaims, storageclasses, priorityclasses, namespaces,
+          networkpolicies, gateways, httproutes, grpcroutes, tcproutes, tlsroutes, udproutes, referencegrants]
+{{- if $managed }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $name }}
+spec:
+  secretName: {{ .Values.tls.secretName | quote }}
+  dnsNames:
+    - {{ printf "%s.%s.svc" $name .Release.Namespace | quote }}
+  issuerRef:
+    name: {{ required "tls.issuer.name is required in cert-manager mode" .Values.tls.issuer.name | quote }}
+    kind: {{ .Values.tls.issuer.kind }}
+{{- end }}
