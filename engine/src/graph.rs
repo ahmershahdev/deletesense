@@ -19,13 +19,17 @@ pub enum Kind {
     Deployment,
     Ingress,
     Job,
+    PersistentVolume,
+    PersistentVolumeClaim,
     Pod,
+    PriorityClass,
     Role,
     RoleBinding,
     Secret,
     Service,
     ServiceAccount,
     StatefulSet,
+    StorageClass,
 }
 
 impl fmt::Display for Kind {
