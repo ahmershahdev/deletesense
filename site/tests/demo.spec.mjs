@@ -1,51 +1,53 @@
-import { readFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import { expect, test } from '@playwright/test';
 
-const pages = new Map([
-  ['/', ['index.html', 'text/html']],
-  ['/guide/', ['guide/index.html', 'text/html']],
-  ['/assets/site.css', ['assets/site.css', 'text/css']],
-  ['/assets/demo.js', ['assets/demo.js', 'application/javascript']],
-  ['/assets/mark.svg', ['assets/mark.svg', 'image/svg+xml']],
-]);
+const examples = [
+  ['Secret', 'checkout-token', 'On restart', 3, 'secretKeyRef.name'],
+  ['ConfigMap', 'display-options', 'Degraded', 1, 'configMapRef.name'],
+  ['Service', 'checkout', 'Now', 1, 'backend.service.name'],
+];
 
-let server;
-let origin;
-
-test.beforeAll(async () => {
-  server = createServer(async (request, response) => {
-    const entry = pages.get(request.url);
-    if (!entry) return response.writeHead(404).end();
-    const [name, type] = entry;
-    const body = await readFile(new URL(`../public/${name}`, import.meta.url));
-    response.writeHead(200, { 'Content-Type': type }).end(body);
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  origin = `http://127.0.0.1:${server.address().port}`;
-});
-
-test.afterAll(async () => {
-  await new Promise((resolve) => server.close(resolve));
-});
-
-test('switches predictions by keyboard and shows reference paths', async ({ page }) => {
-  await page.goto(origin);
-  const secret = page.getByRole('radio', { name: 'Secret' });
-  await expect(secret).toBeChecked();
-  await expect(page.getByText('3 references')).toBeVisible();
-  await secret.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: 'ConfigMap' })).toBeChecked();
-  await expect(page.locator('#effect')).toHaveText('Degraded');
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('#effect')).toHaveText('Now');
-  await page.getByText('View reference fields').click();
-  await expect(page.locator('#fields code')).toHaveText('spec.rules[0].http.paths[0].backend.service.name');
+test('inspects all example resources through the Worker', async ({ page }, testInfo) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const response = await page.goto('/');
+  expect(response.headers()['content-security-policy']).toContain("'strict-dynamic'");
+  const keyboard = testInfo.project.name === 'keyboard';
+  const mobile = testInfo.project.name === 'mobile';
+  if (keyboard) await page.getByRole('radio', { name: 'Secret' }).focus();
+  for (const [index, [kind, resource, impact, count, suffix]] of examples.entries()) {
+    const option = page.locator('#scenarios label').filter({ hasText: kind });
+    if (keyboard && index) await page.keyboard.press('ArrowRight');
+    if (mobile) await option.tap();
+    if (!mobile && !keyboard) await option.click();
+    await expect(page.getByRole('radio', { name: kind })).toBeChecked();
+    await expect(page.locator('#target-name')).toHaveText(resource);
+    await expect(page.locator('#effect')).toHaveText(impact);
+    await expect(page.locator('#nodes li')).toHaveCount(count);
+    const fields = page.getByText('View reference fields');
+    if (keyboard) {
+      await page.keyboard.press('Tab');
+      await expect(fields).toBeFocused();
+      await page.keyboard.press('Enter');
+    } else if (mobile) {
+      await fields.tap();
+    } else {
+      await fields.click();
+    }
+    await expect(page.locator('#fields code')).toHaveCount(count);
+    await expect(page.locator('#fields code').first()).toContainText(suffix);
+    await expect(page.locator('#fields code').first()).toBeVisible();
+    if (keyboard) {
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Shift+Tab');
+    } else {
+      await fields.click();
+    }
+  }
+  expect(errors).toEqual([]);
 });
 
 test('keeps headings out of text selection and leaves reference fields copyable', async ({ page }) => {
-  await page.goto(origin);
+  await page.goto('/');
   for (const heading of await page.getByRole('heading', { level: 1 }).or(page.getByRole('heading', { level: 2 })).all()) {
     await expect(heading).toHaveCSS('user-select', 'none');
   }
@@ -53,8 +55,11 @@ test('keeps headings out of text selection and leaves reference fields copyable'
   await expect(page.locator('#fields code').first()).toHaveCSS('user-select', 'text');
 });
 
-test('goes from the preview to real installation commands and back', async ({ page }) => {
-  await page.goto(origin);
+test('goes from the preview to real installation commands and back', async ({ page }, testInfo) => {
+  await page.goto('/');
+  if (process.env.DELETESENSE_TEST_URL) {
+    await page.screenshot({ path: testInfo.outputPath('impact-preview.png'), fullPage: true, animations: 'disabled' });
+  }
   await expect(page.getByRole('link', { name: 'Explore a sample cluster' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Install the kubectl plugin' }).click();
   await expect(page).toHaveURL(/\/guide\/#install$/);
@@ -65,9 +70,9 @@ test('goes from the preview to real installation commands and back', async ({ pa
   await expect(page.getByRole('heading', { name: 'Impact preview' })).toBeVisible();
 });
 
-test('fits a narrow viewport and keeps the sample readable without scripts', async ({ browser }) => {
+test('fits a narrow viewport and keeps the sample readable without scripts', async ({ browser, baseURL }) => {
   const page = await browser.newPage({ viewport: { width: 320, height: 780 }, javaScriptEnabled: false });
-  await page.goto(origin);
+  await page.goto(baseURL);
   await expect(page.getByRole('heading', { name: 'Impact preview' })).toBeVisible();
   await expect(page.getByText('3 references')).toBeVisible();
   await expect(page.getByRole('radio')).toHaveCount(0);
