@@ -1,0 +1,44 @@
+name: Krew install
+
+on:
+  pull_request:
+    paths: &manifest_paths
+      - 'plugins/deletesense.yaml'
+      - 'scripts/generate-krew.py'
+      - 'scripts/test-krew.sh'
+      - '.github/workflows/krew.yml'
+  push:
+    branches: [main]
+    paths: *manifest_paths
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch release fixtures and Krew
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(awk '$1 == "version:" { print $2 }' plugins/deletesense.yaml)
+          gh release download "$version" --dir "$RUNNER_TEMP/plugin-archives" \
+            --pattern SHA256SUMS --pattern 'kubectl-deletesense-*.tar.gz' --pattern 'kubectl-deletesense-*.zip'
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            --proto '=https' --proto-redir '=https' \
+            https://github.com/kubernetes-sigs/krew/releases/download/v0.5.0/krew-linux_amd64.tar.gz \
+            --output "$RUNNER_TEMP/krew.tar.gz"
+          printf '%s  %s\n' '5d5a221fffdf331d1c5c68d9917530ecd102e0def5b5a6d62eeed1c404efb28a' \
+            "$RUNNER_TEMP/krew.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/krew.tar.gz" -C "$RUNNER_TEMP" ./krew-linux_amd64
+      - name: Install archives with networking disabled
+        shell: bash
+        run: |
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" -- \
+            bash scripts/test-krew.sh "$RUNNER_TEMP/krew-linux_amd64" "$RUNNER_TEMP/plugin-archives"
