@@ -1,0 +1,14 @@
+FROM mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+WORKDIR /suite
+ENV WRANGLER_SEND_METRICS=false CI=true
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY build.mjs routes.mjs worker.mjs wrangler.toml playwright.config.mjs ./
+COPY public/index.html public/llms.txt public/llms-full.txt ./public/
+COPY public/guide/index.html ./public/guide/index.html
+COPY public/assets/demo.js public/assets/mark.svg public/assets/site.css ./public/assets/
+COPY tests/demo.spec.mjs tests/traffic.mjs ./tests/
+RUN npm run build && install -d -o pwuser -g pwuser /suite/.wrangler
+ENV HOME=/home/pwuser
+USER pwuser
+CMD ["node", "node_modules/wrangler/bin/wrangler.js", "dev", "--local", "--ip", "0.0.0.0", "--port", "8787"]

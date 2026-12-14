@@ -1,0 +1,8 @@
+.dev.vars*
+.env*
+.npmrc
+.wrangler
+dist
+node_modules
+playwright-report
+test-results
