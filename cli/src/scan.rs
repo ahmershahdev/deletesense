@@ -18,13 +18,14 @@ use k8s_openapi::{
 use kube::{Api, Client, Resource, api::ListParams, core::NamespaceResourceScope};
 use serde::de::DeserializeOwned;
 
-use crate::gateway_scan::GatewayApis;
+use crate::{custom_scan::RuleSet, gateway_scan::GatewayApis};
 
 pub(super) type Scan<T = Link> = (Vec<T>, Option<String>);
 
 pub async fn collect(
     client: &Client,
     target: &ResourceId,
+    rules: &RuleSet,
 ) -> Result<(DependencyGraph, Vec<String>), Box<dyn std::error::Error>> {
     let mut graph = DependencyGraph::default();
     let mut unknown = Vec::new();
@@ -63,6 +64,7 @@ pub async fn collect(
     if matches!(target.kind, Kind::Gateway | Kind::Service) {
         scans.extend(gateway.references(client, target).await);
     }
+    scans.extend(rules.references(client, target).await);
     for (links, issue) in scans {
         for link in links.into_iter().filter(|link| &link.to == target) {
             graph.add_link(link);
@@ -389,7 +391,9 @@ mod tests {
         });
         let client = Client::new(service, "shop");
         let target = ResourceId::new(Kind::Pod, "shop", "checkout");
-        let (graph, unknown) = collect(&client, &target).await.unwrap();
+        let (graph, unknown) = collect(&client, &target, &RuleSet::default())
+            .await
+            .unwrap();
         let links = graph.impact(&target);
         assert_eq!(links.len(), 2);
         assert!(links.iter().any(|link| link.from.kind == Kind::Service));
@@ -417,7 +421,9 @@ mod tests {
         });
         let client = Client::new(service, "shop");
         let target = ResourceId::new(Kind::PriorityClass, "", "high");
-        let (graph, unknown) = collect(&client, &target).await.unwrap();
+        let (graph, unknown) = collect(&client, &target, &RuleSet::default())
+            .await
+            .unwrap();
         assert!(unknown.is_empty());
         let links = graph.impact(&target);
         assert_eq!(links.len(), 1);
@@ -457,7 +463,9 @@ mod tests {
         });
         let client = Client::new(service, "shop");
         let target = ResourceId::new(Kind::ClusterRole, "", "system:monitoring");
-        let (graph, unknown) = collect(&client, &target).await.unwrap();
+        let (graph, unknown) = collect(&client, &target, &RuleSet::default())
+            .await
+            .unwrap();
         assert_eq!(
             graph.impact(&target)[0].from,
             ResourceId::new(Kind::ClusterRoleBinding, "", "observers")
@@ -497,7 +505,9 @@ mod tests {
         });
         let client = Client::new(service, "shop");
         let target = ResourceId::new(Kind::Secret, "shop", "token");
-        let (graph, unknown) = collect(&client, &target).await.unwrap();
+        let (graph, unknown) = collect(&client, &target, &RuleSet::default())
+            .await
+            .unwrap();
         assert!(graph.impact(&target).is_empty());
         assert_eq!(unknown, ["list Deployment (HTTP 403)"]);
     }

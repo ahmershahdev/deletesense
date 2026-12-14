@@ -5,7 +5,7 @@ use kube::client::Body;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::scan::collect;
+use crate::{custom_scan::RuleSet, scan::collect};
 
 fn error(code: u16) -> Value {
     json!({ "kind": "Status", "apiVersion": "v1", "status": "Failure",
@@ -78,7 +78,9 @@ async fn service_preview_keeps_local_routes_when_grants_are_forbidden() {
     });
     let client = Client::new(service, "shop");
     let target = ResourceId::new(Kind::Service, "shop", "checkout");
-    let (graph, unknown) = collect(&client, &target).await.unwrap();
+    let (graph, unknown) = collect(&client, &target, &RuleSet::default())
+        .await
+        .unwrap();
     let links = graph.impact(&target);
     assert_eq!(links.len(), 1);
     assert_eq!(
@@ -109,7 +111,9 @@ async fn service_preview_treats_absent_gateway_versions_as_optional() {
     });
     let client = Client::new(service, "shop");
     let target = ResourceId::new(Kind::Service, "shop", "checkout");
-    let (graph, unknown) = collect(&client, &target).await.unwrap();
+    let (graph, unknown) = collect(&client, &target, &RuleSet::default())
+        .await
+        .unwrap();
     assert!(graph.impact(&target).is_empty());
     assert!(unknown.is_empty());
 }
