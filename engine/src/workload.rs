@@ -50,12 +50,9 @@ pub fn cron_job(object: &CronJob) -> Vec<Link> {
 }
 
 pub(crate) fn resource_id(kind: Kind, metadata: &ObjectMeta) -> Option<ResourceId> {
-    let namespace = metadata
-        .namespace
-        .as_deref()
-        .filter(|name| !name.is_empty())?;
-    let name = metadata.name.as_deref().filter(|name| !name.is_empty())?;
-    Some(ResourceId::new(kind, namespace, name))
+    let namespace = metadata.namespace.as_deref()?;
+    let name = metadata.name.as_deref()?;
+    (!namespace.is_empty() && !name.is_empty()).then(|| ResourceId::new(kind, namespace, name))
 }
 
 fn pod_spec(kind: Kind, metadata: &ObjectMeta, spec: Option<&PodSpec>, path: &str) -> Vec<Link> {

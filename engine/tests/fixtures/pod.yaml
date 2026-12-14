@@ -2,8 +2,10 @@ apiVersion: v1
 kind: Pod
 metadata: { name: checkout, namespace: shop }
 spec:
+  automountServiceAccountToken: false
   containers:
     - name: app
+      resources: { requests: { cpu: 10m, memory: 8Mi, ephemeral-storage: 1Mi }, limits: { memory: 16Mi } }
       env:
         - name: LOG_FORMAT
           valueFrom: { configMapKeyRef: { name: settings, key: format } }
