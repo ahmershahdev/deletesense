@@ -1,6 +1,8 @@
 # DeleteSense webhook chart
 
-Install this chart to surface Kubernetes deletion impact during admission. The webhook starts in warn mode with `failurePolicy: Ignore`. Review its warnings and [opt in by namespace][admission] when you are ready to enforce the supported checks.
+Install this chart to surface Kubernetes deletion impact during admission. The webhook starts in warn mode with
+`failurePolicy: Ignore`. Review its warnings and [opt in by namespace][admission] when you are ready to enforce the
+supported checks.
 
 ## Prerequisites
 
@@ -21,7 +23,8 @@ helm upgrade --install guard oci://ghcr.io/ahmershahdev/charts/deletesense --ver
 
 ## Install with an existing certificate
 
-Create a TLS Secret in the release namespace with `tls.crt` and `tls.key`. For the example below, its certificate must cover `guard-deletesense.platform.svc`. Save the signing CA in `ca.pem`.
+Create a TLS Secret in the release namespace with `tls.crt` and `tls.key`. For the example below, its certificate must
+cover `guard-deletesense.platform.svc`. Save the signing CA in `ca.pem`.
 
 ```sh
 helm upgrade --install guard oci://ghcr.io/ahmershahdev/charts/deletesense --version 1.0.3 \
@@ -29,7 +32,8 @@ helm upgrade --install guard oci://ghcr.io/ahmershahdev/charts/deletesense --ver
   --set-file tls.caBundle=ca.pem --wait
 ```
 
-The webhook reloads its serving files when the Secret rotates. When the signing CA changes, update `tls.caBundle` through Helm during the rotation.
+The webhook reloads its serving files when the Secret rotates. When the signing CA changes, update `tls.caBundle`
+through Helm during the rotation.
 
 ## Verify the chart
 
