@@ -6,9 +6,45 @@ metadata:
     artifacthub.io/category: security
     artifacthub.io/displayName: DeleteSense
     artifacthub.io/license: Apache-2.0
+    artifacthub.io/changes: |
+      - kind: added
+        description: First stable release of the kubectl deletion preview plugin.
+    artifacthub.io/links: |
+      - name: Website
+        url: https://deletesense.ahmershah.dev/
+      - name: Changelog
+        url: https://github.com/ahmershahdev/deletesense/blob/main/CHANGELOG.md
+      - name: Verify releases
+        url: https://github.com/ahmershahdev/deletesense/blob/main/docs/distribution.md
+    artifacthub.io/screenshots: |
+      - title: Secret deletion impact
+        url: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/generated/secret-restart.png
+      - title: Service deletion impact
+        url: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/generated/service-impact.png
+      - title: ConfigMap deletion impact
+        url: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/generated/configmap-impact.png
+      - title: Installation guide
+        url: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/generated/installation-guide.png
+    artifacthub.io/readme: |
+      ## Install DeleteSense
+
+      With [Krew](https://krew.sigs.k8s.io/docs/user-guide/setup/install/) installed, run:
+
+      ```sh
+      kubectl krew index add deletesense https://github.com/ahmershahdev/deletesense.git
+      kubectl krew install deletesense/deletesense
+      kubectl deletesense secret/checkout-token -n shop
+      ```
+
+      Use a Kubernetes context with permission to read the target metadata and list supported reference sources.
+      Preview output includes the field, effect, and any incomplete reads.
+      Use `--output json` for automation.
+
+      See the [reference guide](https://github.com/ahmershahdev/deletesense/blob/main/docs/references.md) for supported resources and fields.
+      Follow the [verification guide](https://github.com/ahmershahdev/deletesense/blob/main/docs/distribution.md) for signed release archives.
 spec:
   version: v1.0.0
-  homepage: https://github.com/ahmershahdev/deletesense
+  homepage: https://deletesense.ahmershah.dev/
   shortDescription: Preview Kubernetes deletion impact
   description: |
     Show which resources depend on a Kubernetes object and how deleting it affects them.

@@ -2,12 +2,25 @@ apiVersion: v2
 name: deletesense
 description: Preview and guard Kubernetes resource deletions
 type: application
-version: 1.0.0
+version: 1.0.1
 appVersion: "1.0.0"
-home: https://github.com/ahmershahdev/deletesense
+home: https://deletesense.ahmershah.dev/
 icon: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/site/public/assets/mark.svg
 sources:
   - https://github.com/ahmershahdev/deletesense
 annotations:
   artifacthub.io/category: security
   artifacthub.io/license: Apache-2.0
+  artifacthub.io/changes: |
+    - kind: changed
+      description: Add catalog screenshots, verification instructions, and links for the signed webhook chart.
+  artifacthub.io/links: |
+    - name: Project wiki
+      url: https://github.com/ahmershahdev/deletesense/wiki
+    - name: Changelog
+      url: https://github.com/ahmershahdev/deletesense/blob/main/CHANGELOG.md
+  artifacthub.io/screenshots: |
+    - title: Interactive deletion impact preview
+      url: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/generated/secret-restart.png
+    - title: DeleteSense installation guide
+      url: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/generated/installation-guide.png
