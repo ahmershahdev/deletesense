@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.3](https://github.com/ahmershahdev/deletesense/releases/tag/v1.0.3) · 2026-12-15
+
+- Improve the Krew, Helm, and Kubewarden package documentation with installation, expected behavior, and verification
+  steps.
+- Feature the Krew package logo in the Artifact Hub README and screenshot gallery.
+
 ## [1.0.2](https://github.com/ahmershahdev/deletesense/releases/tag/v1.0.2) · 2026-12-15
 
 - Give the Krew plugin, Helm chart, and Kubewarden policy their own DeleteSense marks.

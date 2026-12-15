@@ -1,3 +1,4 @@
+from pathlib import Path
 import re
 import sys
 
@@ -13,7 +14,7 @@ PLATFORMS = (
 REPOSITORY = "https://github.com/ahmershahdev/deletesense"
 WEBSITE = "https://deletesense.ahmershah.dev"
 SCREENSHOTS = "https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/generated"
-KREW_LOGO = "https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/package-logos/krew.svg"
+KREW_LOGO = "https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/package-logos/krew.png"
 MAINTAINER = "Syed Ahmer Shah"
 MAINTAINER_WEBSITE = "https://ahmershah.dev/"
 MAINTAINER_EMAIL = "support@ahmershah.dev"
@@ -45,6 +46,11 @@ metadata:
         print("""    artifacthub.io/changes: |
       - kind: changed
         description: Add the Krew package logo and maintainer contact details.""")
+    elif version == "v1.0.3":
+        print("""    artifacthub.io/changes: |
+      - kind: changed
+        description: Improve catalog branding, installation, and verification documentation.""")
+    readme = Path(__file__).resolve().parents[1] / "artifacthub/krew/README.md"
     print(f"""    artifacthub.io/links: |
       - name: Website
         url: {WEBSITE}/
@@ -58,6 +64,8 @@ metadata:
       - name: {MAINTAINER}
         email: {MAINTAINER_EMAIL}
     artifacthub.io/screenshots: |
+      - title: DeleteSense Krew package logo
+        url: {KREW_LOGO}
       - title: Secret deletion impact
         url: {SCREENSHOTS}/secret-restart.png
       - title: Service deletion impact
@@ -66,28 +74,10 @@ metadata:
         url: {SCREENSHOTS}/configmap-impact.png
       - title: Installation guide
         url: {SCREENSHOTS}/installation-guide.png
-    artifacthub.io/readme: |
-      ![DeleteSense Krew logo]({KREW_LOGO})
-
-      ## Install DeleteSense
-
-      With [Krew](https://krew.sigs.k8s.io/docs/user-guide/setup/install/) installed, run:
-
-      ```sh
-      kubectl krew index add deletesense {REPOSITORY}.git
-      kubectl krew install deletesense/deletesense
-      kubectl deletesense secret/checkout-token -n shop
-      ```
-
-      Use a Kubernetes context with permission to read the target metadata and list supported reference sources.
-      Preview output includes the field, effect, and any incomplete reads.
-      Use `--output json` for automation.
-
-      See the [reference guide]({REPOSITORY}/blob/main/docs/references.md) for supported resources and fields.
-      Follow the [verification guide]({REPOSITORY}/blob/main/docs/distribution.md) for signed release archives.
-
-      Maintained by [{MAINTAINER}]({MAINTAINER_WEBSITE}). Email [{MAINTAINER_EMAIL}](mailto:{MAINTAINER_EMAIL}) for support.
-spec:
+    artifacthub.io/readme: |""")
+    for line in readme.read_text(encoding="utf-8").splitlines():
+        print(f"      {line}" if line else "")
+    print(f"""spec:
   version: {version}
   homepage: {WEBSITE}/
   shortDescription: Preview Kubernetes deletion impact
