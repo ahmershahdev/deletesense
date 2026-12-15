@@ -56,4 +56,4 @@ Target: 2027-05-23. Installable in one command on every platform.
 - [x] Docs: every supported link, its effect and an example
 - [x] Demo with a recorded terminal session
 - [x] Signed v1.0.0 release and public package repositories
-- [ ] Register the package repositories with Artifact Hub
+- [x] Register the package repositories with Artifact Hub
