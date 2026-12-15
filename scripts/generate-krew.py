@@ -13,6 +13,10 @@ PLATFORMS = (
 REPOSITORY = "https://github.com/ahmershahdev/deletesense"
 WEBSITE = "https://deletesense.ahmershah.dev"
 SCREENSHOTS = "https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/generated"
+KREW_LOGO = "https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/package-logos/krew.svg"
+MAINTAINER = "Syed Ahmer Shah"
+MAINTAINER_WEBSITE = "https://ahmershah.dev/"
+MAINTAINER_EMAIL = "support@ahmershah.dev"
 
 
 def main(version, sums):
@@ -37,6 +41,10 @@ metadata:
         print("""    artifacthub.io/changes: |
       - kind: added
         description: First stable release of the kubectl deletion preview plugin.""")
+    elif version == "v1.0.2":
+        print("""    artifacthub.io/changes: |
+      - kind: changed
+        description: Add the Krew package logo and maintainer contact details.""")
     print(f"""    artifacthub.io/links: |
       - name: Website
         url: {WEBSITE}/
@@ -44,6 +52,11 @@ metadata:
         url: {REPOSITORY}/blob/main/CHANGELOG.md
       - name: Verify releases
         url: {REPOSITORY}/blob/main/docs/distribution.md
+      - name: Maintainer website
+        url: {MAINTAINER_WEBSITE}
+    artifacthub.io/maintainers: |
+      - name: {MAINTAINER}
+        email: {MAINTAINER_EMAIL}
     artifacthub.io/screenshots: |
       - title: Secret deletion impact
         url: {SCREENSHOTS}/secret-restart.png
@@ -54,6 +67,8 @@ metadata:
       - title: Installation guide
         url: {SCREENSHOTS}/installation-guide.png
     artifacthub.io/readme: |
+      ![DeleteSense Krew logo]({KREW_LOGO})
+
       ## Install DeleteSense
 
       With [Krew](https://krew.sigs.k8s.io/docs/user-guide/setup/install/) installed, run:
@@ -70,6 +85,8 @@ metadata:
 
       See the [reference guide]({REPOSITORY}/blob/main/docs/references.md) for supported resources and fields.
       Follow the [verification guide]({REPOSITORY}/blob/main/docs/distribution.md) for signed release archives.
+
+      Maintained by [{MAINTAINER}]({MAINTAINER_WEBSITE}). Email [{MAINTAINER_EMAIL}](mailto:{MAINTAINER_EMAIL}) for support.
 spec:
   version: {version}
   homepage: {WEBSITE}/

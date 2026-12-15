@@ -16,6 +16,11 @@ metadata:
         url: https://github.com/ahmershahdev/deletesense/blob/main/CHANGELOG.md
       - name: Verify releases
         url: https://github.com/ahmershahdev/deletesense/blob/main/docs/distribution.md
+      - name: Maintainer website
+        url: https://ahmershah.dev/
+    artifacthub.io/maintainers: |
+      - name: Syed Ahmer Shah
+        email: support@ahmershah.dev
     artifacthub.io/screenshots: |
       - title: Secret deletion impact
         url: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/generated/secret-restart.png
@@ -26,6 +31,8 @@ metadata:
       - title: Installation guide
         url: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/generated/installation-guide.png
     artifacthub.io/readme: |
+      ![DeleteSense Krew logo](https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/package-logos/krew.svg)
+
       ## Install DeleteSense
 
       With [Krew](https://krew.sigs.k8s.io/docs/user-guide/setup/install/) installed, run:
@@ -42,6 +49,8 @@ metadata:
 
       See the [reference guide](https://github.com/ahmershahdev/deletesense/blob/main/docs/references.md) for supported resources and fields.
       Follow the [verification guide](https://github.com/ahmershahdev/deletesense/blob/main/docs/distribution.md) for signed release archives.
+
+      Maintained by [Syed Ahmer Shah](https://ahmershah.dev/). Email [support@ahmershah.dev](mailto:support@ahmershah.dev) for support.
 spec:
   version: v1.0.0
   homepage: https://deletesense.ahmershah.dev/
