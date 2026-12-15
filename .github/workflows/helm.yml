@@ -10,6 +10,7 @@ on:
   push:
     branches: [main]
     paths: *helm_paths
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,3 +34,66 @@ jobs:
           chmod 0755 "$RUNNER_TEMP/kind"
           printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - run: bash scripts/test-helm.sh
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: admission
+    concurrency: deletesense-helm-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - name: Publish and verify the chart
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          bash scripts/install-helm.sh "$RUNNER_TEMP/helm-bin"
+          helm="$RUNNER_TEMP/helm-bin/helm"
+          staging=$(mktemp -d "$RUNNER_TEMP/helm-package.XXXXXXXX")
+          cp -R charts/deletesense "$staging/deletesense"
+          cp LICENSE "$staging/deletesense/LICENSE"
+          chart_dir="$staging/deletesense"
+          chart_version=$("$helm" show chart "$chart_dir" | awk '$1 == "version:" { print $2 }')
+          app_version=$("$helm" show chart "$chart_dir" | awk '$1 == "appVersion:" { gsub(/"/, "", $2); print $2 }')
+          image_digest=$(awk '$1 == "digest:" { print $2 }' "$chart_dir/values.yaml")
+          [[ "$image_digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          issuer=https://token.actions.githubusercontent.com
+          cosign verify --certificate-oidc-issuer "$issuer" \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/webhook-image.yml@refs/tags/v$app_version" \
+            "ghcr.io/${GITHUB_REPOSITORY,,}-webhook@$image_digest" >/dev/null
+          "$helm" lint "$chart_dir" --strict --set tls.mode=certManager --set tls.issuer.name=platform-ca
+          "$helm" package "$chart_dir" --destination "$staging"
+
+          export DOCKER_CONFIG="$RUNNER_TEMP/chart-registry"
+          export HELM_REGISTRY_CONFIG="$DOCKER_CONFIG/config.json"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
+          chart="oci://$registry/deletesense"
+          previous=$(mktemp -d "$RUNNER_TEMP/existing-chart.XXXXXXXX")
+          if output=$("$helm" pull "$chart" --version "$chart_version" --untar --untardir "$previous" 2>&1); then
+            diff -qr "$chart_dir" "$previous/deletesense"
+          else
+            printf '%s\n' "$output"
+            [[ "$output" == *"not found"* ]]
+            output=$("$helm" push "$staging/deletesense-$chart_version.tgz" "oci://$registry" 2>&1)
+          fi
+          printf '%s\n' "$output"
+          digest=$(awk '$1 == "Digest:" { print $2 }' <<< "$output")
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          reference="$registry/deletesense@$digest"
+          identity="https://github.com/$GITHUB_REPOSITORY/.github/workflows/helm.yml@refs/heads/main"
+          if ! cosign verify --certificate-oidc-issuer "$issuer" --certificate-identity "$identity" "$reference" >/dev/null 2>&1; then
+            cosign sign --yes "$reference"
+          fi
+          cosign verify --certificate-oidc-issuer "$issuer" --certificate-identity "$identity" "$reference" >/dev/null
+          printf 'Signed Helm chart %s\n' "$reference" >> "$GITHUB_STEP_SUMMARY"
