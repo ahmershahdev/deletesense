@@ -35,11 +35,14 @@ On macOS, use `shasum -a 256` on the archive and compare it with the signed list
 | Helm chart | [Helm install guide](../charts/deletesense/README.md) and the signed chart archive in [GitHub Releases](https://github.com/ahmershahdev/deletesense/releases/tag/v1.0.0) |
 | Kubewarden | The signed policy and metadata linked from the [admission guide](admission.md) |
 
-Artifact Hub can index the public sources below after a publisher registers the repositories.
-[Artifact Hub repository guide](https://artifacthub.io/docs/topics/repositories/).
+Artifact Hub indexes the following public package sources.
 
-| Repository kind | URL | Branch |
+| Listing | Source | Branch |
 | --- | --- | --- |
-| Helm charts | `oci://ghcr.io/ahmershahdev/charts/deletesense` | |
-| Kubewarden policies | `https://github.com/ahmershahdev/deletesense/artifacthub/kubewarden` | `main` |
-| Krew kubectl plugins | `https://github.com/ahmershahdev/deletesense` | `main` |
+| [Helm chart][helm] | `oci://ghcr.io/ahmershahdev/charts/deletesense` | |
+| [Kubewarden policy][policy] | `https://github.com/ahmershahdev/deletesense/artifacthub/kubewarden` | `main` |
+| [Krew plugin][krew] | `https://github.com/ahmershahdev/deletesense` | `main` |
+
+[helm]: https://artifacthub.io/packages/helm/deletesense-helm/deletesense
+[policy]: https://artifacthub.io/packages/kubewarden/deletesense-kubewarden/deletesense
+[krew]: https://artifacthub.io/packages/krew/deletesense-krew/deletesense

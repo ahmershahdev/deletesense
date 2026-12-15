@@ -230,7 +230,11 @@ erDiagram
 | Demo website | HTML, CSS, JavaScript, Cloudflare Workers, Playwright |
 | Integration and release | kind, kwctl, GitHub Actions, Sigstore Cosign, GHCR |
 
-Planned [Artifact Hub](https://artifacthub.io) listings: Krew kubectl plugin, Kubewarden policy, Helm chart.
+Find the [Krew plugin][catalog-krew], [Helm chart][catalog-helm], and [Kubewarden policy][catalog-policy] on Artifact Hub.
+
+[catalog-krew]: https://artifacthub.io/packages/krew/deletesense-krew/deletesense
+[catalog-helm]: https://artifacthub.io/packages/helm/deletesense-helm/deletesense
+[catalog-policy]: https://artifacthub.io/packages/kubewarden/deletesense-kubewarden/deletesense
 
 ## Out of scope
 
