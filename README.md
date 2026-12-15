@@ -13,6 +13,17 @@
 </p>
 <!-- markdownlint-enable MD033 -->
 
+## Packages on Artifact Hub
+
+| [Krew plugin][catalog-krew] | [Helm chart][catalog-helm] | [Kubewarden policy][catalog-policy] |
+| --- | --- | --- |
+| [![DeleteSense Krew logo](docs/media/package-logos/krew.svg)][catalog-krew] | [![DeleteSense Helm logo](docs/media/package-logos/helm.svg)][catalog-helm] | [![DeleteSense Kubewarden logo](docs/media/package-logos/kubewarden.svg)][catalog-policy] |
+| Preview deletions with kubectl. | Deploy the admission webhook. | Protect direct references with Kubewarden. |
+
+[catalog-krew]: https://artifacthub.io/packages/krew/deletesense-krew/deletesense
+[catalog-helm]: https://artifacthub.io/packages/helm/deletesense-helm/deletesense
+[catalog-policy]: https://artifacthub.io/packages/kubewarden/deletesense-kubewarden/deletesense
+
 ## Explore the website
 
 The demo uses a sample checkout application to show when a deletion takes effect and which resource fields refer to it.
@@ -230,12 +241,6 @@ erDiagram
 | Demo website | HTML, CSS, JavaScript, Cloudflare Workers, Playwright |
 | Integration and release | kind, kwctl, GitHub Actions, Sigstore Cosign, GHCR |
 
-Find the [Krew plugin][catalog-krew], [Helm chart][catalog-helm], and [Kubewarden policy][catalog-policy] on Artifact Hub.
-
-[catalog-krew]: https://artifacthub.io/packages/krew/deletesense-krew/deletesense
-[catalog-helm]: https://artifacthub.io/packages/helm/deletesense-helm/deletesense
-[catalog-policy]: https://artifacthub.io/packages/kubewarden/deletesense-kubewarden/deletesense
-
 ## Out of scope
 
 Deleting or cleaning up resources, finding unused resources, a general cluster dashboard, cloud resources outside
@@ -244,6 +249,11 @@ Kubernetes.
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Report security problems as described in [SECURITY.md](SECURITY.md).
+
+## Maintainer
+
+[Syed Ahmer Shah](https://ahmershah.dev/) maintains DeleteSense.
+For project and package support, contact [support@ahmershah.dev](mailto:support@ahmershah.dev).
 
 ## License
 
