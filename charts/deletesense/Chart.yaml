@@ -17,7 +17,7 @@ annotations:
   artifacthub.io/license: Apache-2.0
   artifacthub.io/changes: |
     - kind: changed
-      description: Add the Helm package logo and maintainer contact details.
+      description: Improve installation and signature verification documentation.
   artifacthub.io/links: |
     - name: Project wiki
       url: https://github.com/ahmershahdev/deletesense/wiki
