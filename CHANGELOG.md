@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.0.2](https://github.com/ahmershahdev/deletesense/releases/tag/v1.0.2)
+## [1.0.2](https://github.com/ahmershahdev/deletesense/releases/tag/v1.0.2) · 2026-12-15
 
 - Give the Krew plugin, Helm chart, and Kubewarden policy their own DeleteSense marks.
 - Publish the maintainer website and support email in the documentation and Artifact Hub listings.
