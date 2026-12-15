@@ -1,6 +1,28 @@
-# DeleteSense
+<!-- markdownlint-disable MD033 -->
+<p align="center">
+  <img src="site/public/assets/mark.svg" width="88" height="88" alt="DeleteSense logo">
+</p>
+<h1 align="center">DeleteSense</h1>
+<p align="center">Preview what a Kubernetes deletion will break and guard against risky deletes.</p>
+<p align="center">
+  <a href="https://deletesense.ahmershah.dev/">Interactive demo</a> ·
+  <a href="#preview-a-deletion">Install</a> ·
+  <a href="https://github.com/ahmershahdev/deletesense/wiki">Wiki</a> ·
+  <a href="https://github.com/ahmershahdev/deletesense/releases/latest">Releases</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+<!-- markdownlint-enable MD033 -->
 
-Shows what will break before you delete a Kubernetes resource, and can stop the delete.
+## Explore the website
+
+The demo uses a sample checkout application to show when a deletion takes effect and which resource fields refer to it.
+The screenshots show the sample running through the Cloudflare Worker.
+
+| Secret · fails on restart | Service · immediately disruptive |
+| --- | --- |
+| ![Secret deletion preview with three dependent workloads](docs/media/generated/secret-restart.png) | ![Service deletion preview with an Ingress backend reference](docs/media/generated/service-impact.png) |
+| **ConfigMap · degraded behavior** | **Installation guide** |
+| ![ConfigMap deletion preview with an optional workload reference](docs/media/generated/configmap-impact.png) | ![Website guide with Krew installation and first preview commands](docs/media/generated/installation-guide.png) |
 
 ## The problem
 
@@ -20,7 +42,7 @@ Secret it mounts, so the most dangerous links are missing from the picture.
 The kubectl plugin previews direct workload, networking, RBAC, storage, and priority references.
 The engine also models workload identities, image pull Secrets, RBAC bindings, named storage and priority
 references, NetworkPolicy selectors, and Gateway API routes.
-The webhook development endpoint accepts Kubernetes v1 admission reviews and watches built-in dependency sources. It
+The webhook accepts Kubernetes v1 admission reviews and watches built-in dependency sources. It
 also discovers supported Gateway API routes and grants at startup. It warns when it finds dependencies or when its
 snapshot is incomplete. The [Helm chart](charts/deletesense/README.md) installs the webhook with your TLS certificate.
 
@@ -63,13 +85,16 @@ Each [GitHub release](https://github.com/ahmershahdev/deletesense/releases) prov
 Sigstore bundles for the archives and checksum list.
 The [release guide](docs/distribution.md) describes signature verification and package locations.
 
-If you have [Krew](https://krew.sigs.k8s.io/docs/user-guide/setup/install/), run this from the repository checkout.
+With [Krew](https://krew.sigs.k8s.io/docs/user-guide/setup/install/) installed, add the DeleteSense index once.
 
 ```sh
-kubectl krew install --manifest=plugins/deletesense.yaml
+kubectl krew index add deletesense https://github.com/ahmershahdev/deletesense.git
+kubectl krew install deletesense/deletesense
 ```
 
-Build from this checkout with `cargo install --path cli --locked`. Put Cargo’s binary directory on your PATH.
+You can also install a [signed binary](docs/distribution.md#verify-a-download) or build from a checkout with
+`cargo install --path cli --locked`. The [Helm chart](charts/deletesense/README.md) installs the webhook, and the
+[admission guide](docs/admission.md) covers Kubewarden installation and safe rollout.
 
 ```sh
 kubectl deletesense secret/checkout-token -n shop
@@ -158,9 +183,52 @@ the Secret in kind, the original Pod stays ready and its replacement reports `Cr
 Replay the [terminal recording](docs/demos/generated/secret-restart.cast) with
 `asciinema play docs/demos/generated/secret-restart.cast`.
 
-## Stack
+## Architecture
 
-Rust (stable), kube-rs, Axum, Tokio, petgraph, clap, Kubewarden policy SDK, WebAssembly, Helm, kind, GitHub Actions.
+```mermaid
+flowchart LR
+    Operator["kubectl deletesense"] --> CLI["Rust CLI"]
+    API["Kubernetes API server"] -->|DELETE admission review| Webhook["Axum webhook"]
+    API -->|DELETE admission review| Kubewarden["Kubewarden policy server"]
+    CLI -->|Read metadata and list sources| API
+    API -->|Watch dependency sources| Webhook
+    CLI --> Engine["Reference extractors and dependency graph"]
+    Webhook --> Engine
+    Kubewarden --> Policy["DeleteSense WASM policy"]
+    Policy -->|Direct checks through context reads| Kubewarden
+```
+
+### Dependency data model
+
+The engine keeps this graph in memory. Each link records the referring object, referenced object, field path, and effect.
+
+```mermaid
+erDiagram
+    RESOURCE_ID ||--o{ DEPENDENCY_LINK : "refers from"
+    RESOURCE_ID ||--o{ DEPENDENCY_LINK : "refers to"
+    RESOURCE_ID {
+        string kind PK
+        string namespace PK
+        string name PK
+    }
+    DEPENDENCY_LINK {
+        ResourceId from
+        ResourceId to
+        string field
+        Effect effect
+    }
+```
+
+### Stack
+
+| Component | Technology |
+| --- | --- |
+| Reference engine | Rust, petgraph, Kubernetes typed resources |
+| CLI | clap, kube-rs, Tokio |
+| Admission webhook | Axum, Tokio, kube-rs, Helm, Prometheus metrics |
+| Kubewarden policy | Kubewarden Policy SDK, WebAssembly with WASI |
+| Demo website | HTML, CSS, JavaScript, Cloudflare Workers, Playwright |
+| Integration and release | kind, kwctl, GitHub Actions, Sigstore Cosign, GHCR |
 
 Planned [Artifact Hub](https://artifacthub.io) listings: Krew kubectl plugin, Kubewarden policy, Helm chart.
 
