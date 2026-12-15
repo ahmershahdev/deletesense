@@ -80,13 +80,16 @@ jobs:
           printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
           chart="oci://$registry/deletesense"
+          archive="$staging/deletesense-$chart_version.tgz"
           previous=$(mktemp -d "$RUNNER_TEMP/existing-chart.XXXXXXXX")
           if output=$("$helm" pull "$chart" --version "$chart_version" --untar --untardir "$previous" 2>&1); then
-            diff -qr "$chart_dir" "$previous/deletesense"
+            expected=$(mktemp -d "$RUNNER_TEMP/packaged-chart.XXXXXXXX")
+            tar -xzf "$archive" -C "$expected"
+            diff -qr "$expected/deletesense" "$previous/deletesense"
           else
             printf '%s\n' "$output"
             [[ "$output" == *"not found"* ]]
-            output=$("$helm" push "$staging/deletesense-$chart_version.tgz" "oci://$registry" 2>&1)
+            output=$("$helm" push "$archive" "oci://$registry" 2>&1)
           fi
           printf '%s\n' "$output"
           digest=$(awk '$1 == "Digest:" { print $2 }' <<< "$output")
