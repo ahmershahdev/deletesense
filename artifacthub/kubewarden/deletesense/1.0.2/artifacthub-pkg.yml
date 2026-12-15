@@ -1,0 +1,39 @@
+version: 1.0.2
+name: deletesense
+displayName: DeleteSense
+category: security
+createdAt: "2026-12-15T15:17:27Z"
+description: Protect Kubernetes Secret, ConfigMap and Service deletions with direct references.
+logoURL: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/package-logos/kubewarden.svg
+digest: sha256:52692e2463a792c1d021c292e48ab2983d7455ba65151db4788b66ebd1d57dd4
+license: Apache-2.0
+homeURL: https://deletesense.ahmershah.dev/
+maintainers:
+  - name: Syed Ahmer Shah
+    email: support@ahmershah.dev
+links:
+  - name: Source code
+    url: https://github.com/ahmershahdev/deletesense
+  - name: Changelog
+    url: https://github.com/ahmershahdev/deletesense/blob/main/CHANGELOG.md
+  - name: Installation and signature verification
+    url: https://github.com/ahmershahdev/deletesense/blob/main/docs/admission.md#start-kubewarden-in-monitor-mode
+  - name: Maintainer website
+    url: https://ahmershah.dev/
+screenshots:
+  - title: Secret impact in the interactive preview
+    url: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/generated/secret-restart.png
+  - title: Service impact in the interactive preview
+    url: https://raw.githubusercontent.com/ahmershahdev/deletesense/main/docs/media/generated/service-impact.png
+changes:
+  - kind: changed
+    description: Add the Kubewarden package logo and maintainer contact details.
+containersImages:
+  - name: policy
+    image: ghcr.io/ahmershahdev/deletesense-policy:sha-19cf61266e91b1911fa95253d5357df26239a8be
+annotations:
+  kubewarden/mutation: "false"
+  kubewarden/resources: "Secret,ConfigMap,Service"
+install: |
+  Follow the [admission guide](https://github.com/ahmershahdev/deletesense/blob/main/docs/admission.md#start-kubewarden-in-monitor-mode)
+  to verify the signed policy and start in monitor mode.

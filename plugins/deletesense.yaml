@@ -7,8 +7,8 @@ metadata:
     artifacthub.io/displayName: DeleteSense
     artifacthub.io/license: Apache-2.0
     artifacthub.io/changes: |
-      - kind: added
-        description: First stable release of the kubectl deletion preview plugin.
+      - kind: changed
+        description: Add the Krew package logo and maintainer contact details.
     artifacthub.io/links: |
       - name: Website
         url: https://deletesense.ahmershah.dev/
@@ -52,7 +52,7 @@ metadata:
 
       Maintained by [Syed Ahmer Shah](https://ahmershah.dev/). Email [support@ahmershah.dev](mailto:support@ahmershah.dev) for support.
 spec:
-  version: v1.0.0
+  version: v1.0.2
   homepage: https://deletesense.ahmershah.dev/
   shortDescription: Preview Kubernetes deletion impact
   description: |
@@ -62,8 +62,8 @@ spec:
         matchLabels:
           os: linux
           arch: amd64
-      uri: https://github.com/ahmershahdev/deletesense/releases/download/v1.0.0/kubectl-deletesense-linux-amd64.tar.gz
-      sha256: 0ce0eb075afa3f90b78f4d8933569674108661a504d9e0f4ca85c7eff0155c04
+      uri: https://github.com/ahmershahdev/deletesense/releases/download/v1.0.2/kubectl-deletesense-linux-amd64.tar.gz
+      sha256: 379a02d34c58dd591b06c9b450396656269375a0867809ed44bd7a25e43ee233
       bin: kubectl-deletesense
       files:
         - from: kubectl-deletesense-linux-amd64/kubectl-deletesense
@@ -74,8 +74,8 @@ spec:
         matchLabels:
           os: linux
           arch: arm64
-      uri: https://github.com/ahmershahdev/deletesense/releases/download/v1.0.0/kubectl-deletesense-linux-arm64.tar.gz
-      sha256: b194e80eef9d76216e4894d94a9f645282b7a5b68dbb68cf4bb2cfb2b5f0f486
+      uri: https://github.com/ahmershahdev/deletesense/releases/download/v1.0.2/kubectl-deletesense-linux-arm64.tar.gz
+      sha256: 8750cabd799c2881bb29f0ab30438f28bc6d3957c00d1507a8cd7a3ad9c1c75d
       bin: kubectl-deletesense
       files:
         - from: kubectl-deletesense-linux-arm64/kubectl-deletesense
@@ -86,8 +86,8 @@ spec:
         matchLabels:
           os: darwin
           arch: amd64
-      uri: https://github.com/ahmershahdev/deletesense/releases/download/v1.0.0/kubectl-deletesense-darwin-amd64.tar.gz
-      sha256: e2eb08f5d0b2ac09187b4921a21385be052acc158c046005d0a6ad940f0d4a34
+      uri: https://github.com/ahmershahdev/deletesense/releases/download/v1.0.2/kubectl-deletesense-darwin-amd64.tar.gz
+      sha256: a30e0029b0dbad29522e0e47da7b6b5b1ade54643404455ef7e5f5dd82c0c122
       bin: kubectl-deletesense
       files:
         - from: kubectl-deletesense-darwin-amd64/kubectl-deletesense
@@ -98,8 +98,8 @@ spec:
         matchLabels:
           os: darwin
           arch: arm64
-      uri: https://github.com/ahmershahdev/deletesense/releases/download/v1.0.0/kubectl-deletesense-darwin-arm64.tar.gz
-      sha256: e1a6edf573045f6051800ca7839f44d9ec02b40eb075633ea6894aab3e43123d
+      uri: https://github.com/ahmershahdev/deletesense/releases/download/v1.0.2/kubectl-deletesense-darwin-arm64.tar.gz
+      sha256: 29fd0e53e5fafda26917876292d105d29e97ff2b86110744f8265f5ff2ab909f
       bin: kubectl-deletesense
       files:
         - from: kubectl-deletesense-darwin-arm64/kubectl-deletesense
@@ -110,8 +110,8 @@ spec:
         matchLabels:
           os: windows
           arch: amd64
-      uri: https://github.com/ahmershahdev/deletesense/releases/download/v1.0.0/kubectl-deletesense-windows-amd64.zip
-      sha256: e0b1d4dccd7955acf73aed7895fa125415e79896fc23a64e0797d400651fd94e
+      uri: https://github.com/ahmershahdev/deletesense/releases/download/v1.0.2/kubectl-deletesense-windows-amd64.zip
+      sha256: 43e8071cab6ccfa038ce665de61153be1946d9ab791d34a89d7ec63f64b05c5d
       bin: kubectl-deletesense.exe
       files:
         - from: kubectl-deletesense-windows-amd64/kubectl-deletesense.exe
