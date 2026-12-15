@@ -15,8 +15,9 @@ traces, and the latency and rate-limit report in a known location.
 
 ## Deploy
 
-`npm run deploy` builds the site and uses the Cloudflare account authorized in Wrangler. The account must own the
-`ahmershah.dev` zone and permit Workers deployments. Wrangler binds `deletesense.ahmershah.dev` as a custom domain.
+`npm run deploy` builds the site and uses the Cloudflare account authorized in Wrangler. The account needs Workers
+Scripts and Workers Routes access for the `ahmershah.dev` zone. Keep the `deletesense.ahmershah.dev` DNS record proxied
+through Cloudflare so the Worker route can serve requests on that hostname.
 
 HTML uses a unique CSP nonce per response and is never cached. Built assets are content-addressed and immutable.
 Crawler documents revalidate on each visit. Deploy through Workers so a release switches the Worker and assets
