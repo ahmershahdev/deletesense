@@ -1,6 +1,6 @@
 # DeleteSense releases
 
-[Download DeleteSense v1.0.2](https://github.com/ahmershahdev/deletesense/releases/tag/v1.0.2). The release
+[Download DeleteSense v1.0.3](https://github.com/ahmershahdev/deletesense/releases/tag/v1.0.3). The release
 includes CLI archives for Linux and macOS on x64 and arm64, Windows on x64, and the webhook Helm chart.
 The archive names contain the platform. Each archive and the checksum list has a Sigstore bundle.
 
@@ -18,7 +18,7 @@ Download `SHA256SUMS`, `SHA256SUMS.sigstore.json` and the archive for your platf
 ```sh
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity 'https://github.com/ahmershahdev/deletesense/.github/workflows/release.yml@refs/tags/v1.0.2' \
+  --certificate-identity 'https://github.com/ahmershahdev/deletesense/.github/workflows/release.yml@refs/tags/v1.0.3' \
   SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 ```
@@ -31,8 +31,8 @@ On macOS, use `shasum -a 256` on the archive and compare it with the signed list
 
 | Package | Source |
 | --- | --- |
-| CLI | [GitHub Releases](https://github.com/ahmershahdev/deletesense/releases/tag/v1.0.2) and the [Krew manifest](../plugins/deletesense.yaml) |
-| Helm chart | [Helm install guide](../charts/deletesense/README.md) and the signed chart archive in [GitHub Releases](https://github.com/ahmershahdev/deletesense/releases/tag/v1.0.2) |
+| CLI | [GitHub Releases](https://github.com/ahmershahdev/deletesense/releases/tag/v1.0.3) and the [Krew manifest](../plugins/deletesense.yaml) |
+| Helm chart | [Helm install guide](../charts/deletesense/README.md) and the signed chart archive in [GitHub Releases](https://github.com/ahmershahdev/deletesense/releases/tag/v1.0.3) |
 | Kubewarden | The signed policy and metadata linked from the [admission guide](admission.md) |
 
 Artifact Hub indexes the following public package sources.
